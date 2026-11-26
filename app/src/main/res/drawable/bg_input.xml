@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Pressed-in look for the text fields -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item>
+        <shape android:shape="rectangle">
+            <solid android:color="@color/shadow_dark" />
+            <corners android:radius="14dp" />
+        </shape>
+    </item>
+    <item android:left="2dp" android:top="2dp">
+        <shape android:shape="rectangle">
+            <solid android:color="#E6E6E6" />
+            <corners android:radius="14dp" />
+        </shape>
+    </item>
+    <item android:left="3dp" android:top="3dp" android:right="1dp" android:bottom="1dp">
+        <shape android:shape="rectangle">
+            <gradient
+                android:angle="270"
+                android:startColor="#E4E4E4"
+                android:endColor="#DADADA" />
+            <corners android:radius="13dp" />
+        </shape>
+    </item>
+</layer-list>
