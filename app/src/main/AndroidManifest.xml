@@ -14,6 +14,8 @@
 
         <activity
             android:name=".MainActivity"
+            android:theme="@style/Theme.TaxBuddy.Account"
+            android:windowSoftInputMode="adjustResize"
             android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
@@ -21,6 +23,11 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+        <activity
+            android:name=".ProfileActivity"
+            android:exported="false"
+            android:windowSoftInputMode="adjustResize"
+            android:theme="@style/Theme.TaxBuddy.Profile" />
         <activity
             android:name=".HomeActivity"
             android:exported="false"

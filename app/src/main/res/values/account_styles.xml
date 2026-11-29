@@ -1,0 +1,101 @@
+<resources>
+    <style name="Theme.TaxBuddy.Account" parent="Theme.MaterialComponents.DayNight.NoActionBar">
+        <item name="buttonBarPositiveButtonStyle">@style/AccountDialogButton</item>
+        <item name="buttonBarNegativeButtonStyle">@style/AccountDialogButton</item>
+        <item name="colorPrimary">@color/account_action</item>
+        <item name="colorSecondary">@color/account_action</item>
+        <item name="colorOnPrimary">@color/account_on_action</item>
+        <item name="colorSurface">@color/account_paper</item>
+        <item name="colorOnSurface">@color/account_ink</item>
+        <item name="android:colorBackground">@color/coin_canvas</item>
+        <item name="android:textColorSecondary">@color/account_muted</item>
+        <item name="colorError">@color/account_error</item>
+        <item name="colorControlNormal">@color/account_muted</item>
+        <item name="android:windowBackground">@color/coin_canvas</item>
+        <item name="android:statusBarColor">@color/coin_canvas</item>
+        <item name="android:navigationBarColor">@color/coin_canvas</item>
+    </style>
+    <style name="Theme.TaxBuddy.Profile" parent="Theme.MaterialComponents.NoActionBar">
+        <item name="colorPrimary">@color/tb_green</item>
+        <item name="colorSecondary">@color/tb_green</item>
+        <item name="colorOnPrimary">@color/tb_bg_bottom</item>
+        <item name="colorSurface">@color/tb_card</item>
+        <item name="colorOnSurface">@color/tb_text_primary</item>
+        <item name="android:textColorPrimary">@color/tb_text_primary</item>
+        <item name="colorError">@color/profile_error</item>
+        <item name="colorControlNormal">@color/tb_text_secondary</item>
+        <item name="android:textColorSecondary">@color/tb_text_secondary</item>
+        <item name="android:colorBackground">@color/tb_bg_bottom</item>
+        <item name="android:windowBackground">@drawable/bg_home</item>
+        <item name="android:statusBarColor">@color/tb_bg_top</item>
+        <item name="android:navigationBarColor">@color/tb_bg_bottom</item>
+        <item name="buttonBarPositiveButtonStyle">@style/AccountDialogButton</item>
+        <item name="buttonBarNegativeButtonStyle">@style/AccountDialogButton</item>
+    </style>
+    <style name="AccountDialogButton" parent="Widget.MaterialComponents.Button.TextButton.Dialog">
+        <item name="android:textAllCaps">false</item>
+    </style>
+    <style name="AccountTitle" parent="Widget.AppCompat.TextView">
+        <item name="fontFamily">@font/instrument_serif</item>
+        <item name="android:textSize">46sp</item>
+        <item name="android:textColor">#FBFBED</item>
+        <item name="android:includeFontPadding">false</item>
+    </style>
+    <style name="AccountSection" parent="Widget.AppCompat.TextView">
+        <item name="fontFamily">@font/instrument_serif</item>
+        <item name="android:textSize">29sp</item>
+        <item name="android:textColor">?attr/colorOnSurface</item>
+        <item name="android:includeFontPadding">false</item>
+    </style>
+    <style name="AccountBody" parent="Widget.AppCompat.TextView">
+        <item name="android:textSize">16sp</item>
+        <item name="android:textColor">@color/account_muted</item>
+    </style>
+    <style name="AccountField" parent="Widget.MaterialComponents.TextInputLayout.OutlinedBox">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="boxCornerRadiusTopStart">12dp</item>
+        <item name="boxCornerRadiusTopEnd">12dp</item>
+        <item name="boxCornerRadiusBottomStart">12dp</item>
+        <item name="boxCornerRadiusBottomEnd">12dp</item>
+        <item name="boxBackgroundColor">?attr/colorSurface</item>
+        <item name="boxStrokeColor">@color/account_field_state</item>
+        <item name="hintTextColor">?attr/colorPrimary</item>
+        <item name="android:textColorHint">?android:attr/textColorSecondary</item>
+    </style>
+    <style name="AccountInput" parent="Widget.MaterialComponents.TextInputEditText.OutlinedBox">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:minHeight">56dp</item>
+        <item name="android:textColor">?attr/colorOnSurface</item>
+        <item name="android:textSize">16sp</item>
+        <item name="android:singleLine">true</item>
+    </style>
+    <style name="AccountPrimaryButton" parent="Widget.MaterialComponents.Button">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:minHeight">56dp</item>
+        <item name="android:textAllCaps">false</item>
+        <item name="android:textSize">16sp</item>
+        <item name="android:letterSpacing">0.01</item>
+        <item name="cornerRadius">12dp</item>
+    </style>
+    <style name="AccountTextButton" parent="Widget.MaterialComponents.Button.TextButton">
+        <item name="android:layout_width">wrap_content</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:minHeight">48dp</item>
+        <item name="android:textAllCaps">false</item>
+        <item name="android:letterSpacing">0</item>
+        <item name="android:textSize">15sp</item>
+    </style>
+    <style name="AccountSettingsRow" parent="AccountTextButton">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:gravity">start|center_vertical</item>
+        <item name="android:paddingStart">8dp</item>
+        <item name="android:minHeight">52dp</item>
+        <item name="iconGravity">start</item>
+        <item name="iconPadding">14dp</item>
+        <item name="iconSize">20dp</item>
+    </style>
+    <dimen name="account_gutter">24dp</dimen>
+</resources>

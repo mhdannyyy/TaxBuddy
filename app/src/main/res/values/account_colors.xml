@@ -1,0 +1,16 @@
+<resources>
+    <color name="account_forest">#10382D</color>
+    <color name="account_mint">#C6E3C9</color>
+    <color name="account_paper">#FAF9F3</color>
+    <color name="account_ink">#192F27</color>
+    <color name="account_muted">#52675C</color>
+    <color name="account_action">#18553E</color>
+    <color name="account_on_action">#FFFFFF</color>
+    <color name="account_rule">#788A7E</color>
+    <color name="account_hairline">#CDD8CC</color>
+    <color name="account_error">#A3342F</color>
+    <color name="coin_canvas">#DCE8DC</color>
+    <color name="coin_rim">#719781</color>
+    <color name="coin_glint">#F5FCF2</color>
+    <color name="profile_error">#FFB4AB</color>
+</resources>

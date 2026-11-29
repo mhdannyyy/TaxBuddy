@@ -1,13 +1,13 @@
 package com.example.taxbuddy;
 
-import android.content.SharedPreferences;
+import android.content.Intent;
 import android.os.Bundle;
 import android.text.InputType;
 import android.view.View;
 import android.widget.EditText;
 import android.widget.FrameLayout;
 import android.widget.TextView;
-import android.widget.Toast;
+import com.google.android.material.snackbar.Snackbar;
 
 import androidx.appcompat.app.AlertDialog;
 import androidx.appcompat.app.AppCompatActivity;
@@ -22,19 +22,21 @@ import java.util.Locale;
 
 public class HomeActivity extends AppCompatActivity {
 
-    private static final String PREFS_NAME = "tax_prefs";
-    private static final String KEY_INCOME = "annual_income";
-
-    private SharedPreferences prefs;
+    private AccountStore accounts;
+    private long accountId;
     private TextView tvIncomeValue;
     private DonutChartView chartExpenses;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        accounts = AccountStore.get(this);
+        accountId = accounts.session();
+        if (accountId == AccountStore.NO_ACCOUNT) {
+            AccountScreen.goToLogin(this, 0);
+            return;
+        }
         setContentView(R.layout.activity_home);
-
-        prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE);
 
         View root = findViewById(R.id.root);
         tvIncomeValue = findViewById(R.id.tvIncomeValue);
@@ -56,10 +58,9 @@ public class HomeActivity extends AppCompatActivity {
         // Click listeners
         findViewById(R.id.cardIncome).setOnClickListener(v -> showIncomeDialog());
 
-        // TODO: replace the toasts with startActivity(...) once those screens exist
-        findViewById(R.id.cardCalculate).setOnClickListener(v -> toast("Calculate Tax - coming soon"));
-        findViewById(R.id.cardHistory).setOnClickListener(v -> toast("History - coming soon"));
-        findViewById(R.id.cardProfile).setOnClickListener(v -> toast("Profile - coming soon"));
+        findViewById(R.id.cardCalculate).setOnClickListener(v -> showMessage("Calculate Tax - coming soon"));
+        findViewById(R.id.cardHistory).setOnClickListener(v -> showMessage("History - coming soon"));
+        findViewById(R.id.cardProfile).setOnClickListener(v -> startActivity(new Intent(this, ProfileActivity.class)));
 
         loadExpenseChart();
     }
@@ -67,13 +68,14 @@ public class HomeActivity extends AppCompatActivity {
     @Override
     protected void onResume() {
         super.onResume();
-        loadIncome();
+        if (!isFinishing()) loadIncome();
     }
 
     // ---------- Annual income ----------
 
     private void loadIncome() {
-        String saved = prefs.getString(KEY_INCOME, null);
+        AccountStore.Profile profile = accounts.profile(accountId);
+        String saved = profile == null ? null : profile.income;
         if (saved == null) {
             tvIncomeValue.setText("Tap to set your income");
             return;
@@ -91,7 +93,8 @@ public class HomeActivity extends AppCompatActivity {
         etIncome.setHint("e.g. 60000");
         etIncome.setInputType(InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_FLAG_DECIMAL);
 
-        String saved = prefs.getString(KEY_INCOME, null);
+        AccountStore.Profile profile = accounts.profile(accountId);
+        String saved = profile == null ? null : profile.income;
         if (saved != null) etIncome.setText(saved);
 
         // padding around the field
@@ -100,23 +103,30 @@ public class HomeActivity extends AppCompatActivity {
         container.setPadding(pad, pad / 2, pad, 0);
         container.addView(etIncome);
 
-        new AlertDialog.Builder(this)
+        AlertDialog dialog = new AlertDialog.Builder(this)
                 .setTitle("Annual income (RM)")
                 .setMessage("Enter your total income for the year.")
                 .setView(container)
-                .setPositiveButton("Save", (dialog, which) -> {
+                .setPositiveButton("Save", null)
+                .setNegativeButton("Cancel", null)
+                .create();
+        dialog.setOnShowListener(ignored -> dialog.getButton(AlertDialog.BUTTON_POSITIVE)
+                .setOnClickListener(v -> {
                     String input = etIncome.getText().toString().trim();
                     try {
                         double value = Double.parseDouble(input);
-                        if (value < 0) throw new NumberFormatException();
-                        prefs.edit().putString(KEY_INCOME, String.valueOf(value)).apply();
+                        if (!Double.isFinite(value) || value < 0) throw new NumberFormatException();
+                        if (!accounts.setIncome(accountId, input)) {
+                            etIncome.setError(getString(R.string.try_again));
+                            return;
+                        }
                         loadIncome();
+                        dialog.dismiss();
                     } catch (NumberFormatException e) {
-                        toast("Please enter a valid amount");
+                        etIncome.setError(getString(R.string.income_invalid));
                     }
-                })
-                .setNegativeButton("Cancel", null)
-                .show();
+                }));
+        dialog.show();
     }
 
     // ---------- Expenses chart ----------
@@ -142,7 +152,7 @@ public class HomeActivity extends AppCompatActivity {
         return androidx.core.content.ContextCompat.getColor(this, resId);
     }
 
-    private void toast(String msg) {
-        Toast.makeText(this, msg, Toast.LENGTH_SHORT).show();
+    private void showMessage(String msg) {
+        Snackbar.make(findViewById(R.id.root), msg, Snackbar.LENGTH_LONG).show();
     }
 }

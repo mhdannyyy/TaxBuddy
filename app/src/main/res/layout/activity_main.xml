@@ -1,215 +1,155 @@
 <?xml version="1.0" encoding="utf-8"?>
-<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<FrameLayout
+    xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:id="@+id/accountRoot"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@color/bg_grey">
-
-    <!-- LOGIN CARD -->
-    <FrameLayout
-        android:id="@+id/loginCard"
-        android:layout_width="340dp"
-        android:layout_height="340dp"
-        android:layout_gravity="center"
-        android:background="@drawable/bg_circle_card">
-
-        <LinearLayout
-            android:layout_width="230dp"
+    android:background="@color/coin_canvas">
+    <androidx.core.widget.NestedScrollView
+        android:id="@+id/accountScroll"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:fillViewport="true">
+        <FrameLayout
+            android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_gravity="center"
-            android:gravity="center_horizontal"
-            android:orientation="vertical">
-
-            <TextView
+            android:paddingStart="8dp"
+            android:paddingEnd="8dp"
+            android:paddingTop="16dp"
+            android:paddingBottom="16dp"
+            android:clipToPadding="false">
+            <com.example.taxbuddy.SenCoinView
+                android:id="@+id/coin"
                 android:layout_width="wrap_content"
+                android:importantForAccessibility="no"
+                android:focusable="false"
                 android:layout_height="wrap_content"
-                android:text="Login"
-                android:textColor="@color/text_dark"
-                android:textSize="26sp"
-                android:textStyle="bold" />
-
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginBottom="14dp"
-                android:text="Sign in to your account"
-                android:textColor="@color/text_hint"
-                android:textSize="11sp" />
-
-            <EditText
-                android:id="@+id/etUsername"
-                android:layout_width="match_parent"
-                android:layout_height="42dp"
-                android:layout_marginBottom="10dp"
-                android:background="@drawable/bg_input_selector"
-                android:drawableStart="@drawable/ic_user"
-                android:drawablePadding="10dp"
-                android:hint="Username"
-                android:inputType="text"
-                android:paddingStart="12dp"
-                android:paddingEnd="12dp"
-                android:textColor="@color/text_dark"
-                android:textColorHint="@color/text_hint"
-                android:textSize="13sp" />
-
-            <EditText
-                android:id="@+id/etPassword"
-                android:layout_width="match_parent"
-                android:layout_height="42dp"
-                android:background="@drawable/bg_input_selector"
-                android:drawableStart="@drawable/ic_lock"
-                android:drawablePadding="10dp"
-                android:hint="Password"
-                android:inputType="textPassword"
-                android:paddingStart="12dp"
-                android:paddingEnd="12dp"
-                android:textColor="@color/text_dark"
-                android:textColorHint="@color/text_hint"
-                android:textSize="13sp" />
-
-            <RelativeLayout
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="8dp"
-                android:layout_marginBottom="10dp">
-
-                <androidx.appcompat.widget.SwitchCompat
-                    android:id="@+id/swRemember"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="Remember me  "
-                    android:textColor="@color/text_hint"
-                    android:textSize="10sp" />
-
-                <TextView
-                    android:id="@+id/tvForgot"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_alignParentEnd="true"
-                    android:layout_centerVertical="true"
-                    android:text="Forgot password?"
-                    android:textColor="@color/text_hint"
-                    android:textSize="10sp" />
-            </RelativeLayout>
-
-            <Button
-                android:id="@+id/btnSignIn"
-                android:layout_width="match_parent"
-                android:layout_height="46dp"
-                android:background="@drawable/bg_button"
-                android:text="SIGN IN"
-                android:textColor="@color/text_hint"
-                android:textSize="13sp"
-                android:textStyle="bold" />
-
-            <TextView
-                android:id="@+id/tvGoSignUp"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="10dp"
-                android:text="Don't have an account? Sign up"
-                android:textColor="@color/text_hint"
-                android:textSize="11sp" />
-        </LinearLayout>
-    </FrameLayout>
-
-    <!-- SIGN UP CARD (hidden at start) -->
-    <FrameLayout
-        android:id="@+id/signupCard"
-        android:layout_width="340dp"
-        android:layout_height="340dp"
-        android:layout_gravity="center"
-        android:background="@drawable/bg_circle_card"
-        android:visibility="gone">
-
-        <LinearLayout
-            android:layout_width="230dp"
-            android:layout_height="wrap_content"
-            android:layout_gravity="center"
-            android:gravity="center_horizontal"
-            android:orientation="vertical">
-
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="Sign Up"
-                android:textColor="@color/text_dark"
-                android:textSize="26sp"
-                android:textStyle="bold" />
-
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginBottom="14dp"
-                android:text="Create your account"
-                android:textColor="@color/text_hint"
-                android:textSize="11sp" />
-
-            <EditText
-                android:id="@+id/etFullName"
-                android:layout_width="match_parent"
-                android:layout_height="42dp"
-                android:layout_marginBottom="10dp"
-                android:background="@drawable/bg_input_selector"
-                android:drawableStart="@drawable/ic_user"
-                android:drawablePadding="10dp"
-                android:hint="Full name"
-                android:inputType="textPersonName"
-                android:paddingStart="12dp"
-                android:paddingEnd="12dp"
-                android:textColor="@color/text_dark"
-                android:textColorHint="@color/text_hint"
-                android:textSize="13sp" />
-
-            <EditText
-                android:id="@+id/etEmail"
-                android:layout_width="match_parent"
-                android:layout_height="42dp"
-                android:layout_marginBottom="10dp"
-                android:background="@drawable/bg_input_selector"
-                android:drawableStart="@drawable/ic_email"
-                android:drawablePadding="10dp"
-                android:hint="Email"
-                android:inputType="textEmailAddress"
-                android:paddingStart="12dp"
-                android:paddingEnd="12dp"
-                android:textColor="@color/text_dark"
-                android:textColorHint="@color/text_hint"
-                android:textSize="13sp" />
-
-            <EditText
-                android:id="@+id/etNewPassword"
-                android:layout_width="match_parent"
-                android:layout_height="42dp"
-                android:layout_marginBottom="12dp"
-                android:background="@drawable/bg_input_selector"
-                android:drawableStart="@drawable/ic_lock"
-                android:drawablePadding="10dp"
-                android:hint="Password"
-                android:inputType="textPassword"
-                android:paddingStart="12dp"
-                android:paddingEnd="12dp"
-                android:textColor="@color/text_dark"
-                android:textColorHint="@color/text_hint"
-                android:textSize="13sp" />
-
-            <Button
-                android:id="@+id/btnCreate"
-                android:layout_width="match_parent"
-                android:layout_height="46dp"
-                android:background="@drawable/bg_button"
-                android:text="CREATE ACCOUNT"
-                android:textColor="@color/text_hint"
-                android:textSize="13sp"
-                android:textStyle="bold" />
-
-            <TextView
-                android:id="@+id/tvGoLogin"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="10dp"
-                android:text="Already have an account? Login"
-                android:textColor="@color/text_hint"
-                android:textSize="11sp" />
-        </LinearLayout>
-    </FrameLayout>
+                android:layout_gravity="center"
+                android:background="@drawable/bg_login_face"
+                android:elevation="6dp">
+                <androidx.core.widget.NestedScrollView
+                    android:id="@+id/faceScroll"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:fillViewport="true"
+                    android:overScrollMode="ifContentScrolls">
+                    <LinearLayout
+                        android:id="@+id/faceContents"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:focusableInTouchMode="true"
+                        android:orientation="vertical"
+                        android:gravity="center">
+                        <androidx.appcompat.widget.AppCompatTextView
+                            android:id="@+id/screenTitle"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            app:fontFamily="@font/instrument_serif"
+                            android:textSize="32sp"
+                            android:includeFontPadding="false"
+                            android:textColor="?attr/colorOnSurface"
+                            android:text="@string/login_heading" />
+                        <TextView
+                            android:id="@+id/screenSubtitle"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:gravity="center"
+                            android:textSize="13sp"
+                            android:textColor="@color/account_muted"
+                            android:text="@string/login_subtitle"
+                            android:layout_marginBottom="6dp" />
+                        <com.google.android.material.textfield.TextInputLayout
+                            android:id="@+id/nameBox"
+                            style="@style/AccountField"
+                            android:hint="@string/full_name"
+                            android:visibility="gone"
+                            android:layout_marginBottom="4dp">
+                            <com.google.android.material.textfield.TextInputEditText
+                                android:id="@+id/etFullName"
+                                style="@style/AccountInput"
+                                android:minHeight="48dp"
+                                android:paddingTop="10dp"
+                                android:paddingBottom="10dp"
+                                android:inputType="textPersonName|textCapWords"
+                                android:autofillHints="personName"
+                                android:imeOptions="actionNext"
+                                android:maxLength="100" />
+                        </com.google.android.material.textfield.TextInputLayout>
+                        <com.google.android.material.textfield.TextInputLayout
+                            android:id="@+id/emailBox"
+                            style="@style/AccountField"
+                            android:hint="@string/email"
+                            app:startIconDrawable="@drawable/ic_email"
+                            app:startIconTint="@color/account_muted">
+                            <com.google.android.material.textfield.TextInputEditText
+                                android:id="@+id/etEmail"
+                                style="@style/AccountInput"
+                                android:minHeight="48dp"
+                                android:paddingTop="10dp"
+                                android:paddingBottom="10dp"
+                                android:inputType="textEmailAddress"
+                                android:autofillHints="emailAddress"
+                                android:imeOptions="actionNext" />
+                        </com.google.android.material.textfield.TextInputLayout>
+                        <com.google.android.material.textfield.TextInputLayout
+                            android:id="@+id/passwordBox"
+                            style="@style/AccountField"
+                            android:hint="@string/password"
+                            android:layout_marginTop="4dp"
+                            app:endIconMode="password_toggle"
+                            app:startIconDrawable="@drawable/ic_lock"
+                            app:startIconTint="@color/account_muted">
+                            <com.google.android.material.textfield.TextInputEditText
+                                android:id="@+id/etPassword"
+                                style="@style/AccountInput"
+                                android:minHeight="48dp"
+                                android:paddingTop="10dp"
+                                android:paddingBottom="10dp"
+                                android:inputType="textPassword"
+                                android:autofillHints="password"
+                                android:saveEnabled="false"
+                                android:imeOptions="actionDone" />
+                        </com.google.android.material.textfield.TextInputLayout>
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:gravity="center_vertical"
+                            android:orientation="horizontal"
+                            android:baselineAligned="false">
+                            <com.google.android.material.checkbox.MaterialCheckBox
+                                android:id="@+id/swRemember"
+                                android:layout_width="0dp"
+                                android:layout_weight="1"
+                                android:layout_height="wrap_content"
+                                android:minHeight="48dp"
+                                android:text="@string/remember_email"
+                                android:textSize="13sp"
+                                android:textColor="@color/account_muted" />
+                            <com.google.android.material.button.MaterialButton
+                                android:id="@+id/tvForgot"
+                                style="@style/AccountTextButton"
+                                android:layout_width="0dp"
+                                android:layout_weight="1"
+                                android:paddingStart="2dp"
+                                android:paddingEnd="2dp"
+                                android:text="@string/password_help"
+                                android:textSize="13sp" />
+                        </LinearLayout>
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/submit"
+                            style="@style/AccountPrimaryButton"
+                            android:minHeight="48dp"
+                            android:layout_marginTop="2dp"
+                            android:text="@string/sign_in" />
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/changeMode"
+                            style="@style/AccountTextButton"
+                            android:textSize="14sp"
+                            android:text="@string/switch_to_signup" />
+                    </LinearLayout>
+                </androidx.core.widget.NestedScrollView>
+            </com.example.taxbuddy.SenCoinView>
+        </FrameLayout>
+    </androidx.core.widget.NestedScrollView>
 </FrameLayout>

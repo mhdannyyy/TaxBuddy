@@ -1,0 +1,13 @@
+<resources>
+    <color name="account_paper">#14241E</color>
+    <color name="account_ink">#EDF4E9</color>
+    <color name="account_muted">#B4C5B9</color>
+    <color name="account_action">#A8DABE</color>
+    <color name="account_on_action">#0E3225</color>
+    <color name="account_rule">#839A8A</color>
+    <color name="account_hairline">#394F42</color>
+    <color name="account_error">#FFB4AB</color>
+    <color name="coin_canvas">#11231C</color>
+    <color name="coin_rim">#719B82</color>
+    <color name="coin_glint">#355847</color>
+</resources>
