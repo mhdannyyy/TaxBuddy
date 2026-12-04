@@ -1,47 +1,76 @@
 package com.example.taxbuddy;
 
-import android.database.sqlite.SQLiteConstraintException;
-
+import android.content.Context;
 import androidx.test.ext.junit.runners.AndroidJUnit4;
 import androidx.test.platform.app.InstrumentationRegistry;
-
+import com.google.android.gms.tasks.Tasks;
+import com.google.firebase.FirebaseApp;
+import com.google.firebase.auth.FirebaseAuth;
+import com.google.firebase.auth.FirebaseUser;
+import org.json.JSONObject;
 import org.junit.Test;
 import org.junit.runner.RunWith;
-
+import java.io.File;
+import java.io.FileInputStream;
+import java.io.FileOutputStream;
+import java.math.BigDecimal;
 import java.util.UUID;
-
 import static org.junit.Assert.*;
+import static org.junit.Assume.assumeTrue;
 
 @RunWith(AndroidJUnit4.class)
 public final class AccountStoreTest {
-    @Test public void editingAndDeletingAnAccountKeepsOtherUsersIncomePrivate() throws Exception {
-        AccountStore store = AccountStore.get(InstrumentationRegistry.getInstrumentation().getTargetContext());
-        String suffix = UUID.randomUUID() + "@example.test";
-        String password = "Original password";
-        String replacement = "Updated password";
-        long first = store.register("FIRST" + suffix, "First", password);
-        long second = store.register("second" + suffix, "Second", password);
+    @Test public void privateCloudRecordsSurviveAnotherSession() throws Exception {
+        assumeTrue("Explicit live Firebase test", "true".equals(
+                InstrumentationRegistry.getArguments().getString("liveFirebase")));
+        Context c = InstrumentationRegistry.getInstrumentation().getTargetContext();
+        String run = UUID.randomUUID().toString();
+        FirebaseApp app = FirebaseApp.initializeApp(c, FirebaseApp.getInstance().getOptions(), run);
+        FirebaseAuth auth = FirebaseAuth.getInstance(app);
+        String email = "android-" + run + "@example.com";
+        String password = UUID.randomUUID().toString();
+        FirebaseUser user = Tasks.await(auth.createUserWithEmailAndPassword(email, password)).getUser();
+        CloudAccount first = new CloudAccount(user.getUid(), app);
+        File receipt = File.createTempFile("sample-", ".pdf", ReceiptHelper.receiptsDir(c));
+        byte[] sample = "%PDF-1.4 sample".getBytes("UTF-8");
         try {
-            assertEquals(first, store.authenticate("first" + suffix, password));
-            assertThrows(SQLiteConstraintException.class,
-                    () -> store.register("first" + suffix, "Duplicate", replacement));
-            assertTrue(store.setIncome(first, "35000.90"));
-            assertNull(store.profile(second).income);
-            assertTrue(store.rename(first, "Updated name"));
-            assertEquals("Updated name", store.profile(first).name);
-            assertFalse(store.changePassword(first, "Incorrect", replacement));
-            assertTrue(store.changePassword(first, password, replacement));
-            assertEquals(AccountStore.NO_ACCOUNT, store.authenticate("first" + suffix, password));
-            assertFalse(store.delete(first, password));
-            assertEquals("35000.90", store.profile(first).income);
-            assertTrue(store.delete(first, replacement));
-            assertNull(store.profile(first));
-            assertEquals(AccountStore.NO_ACCOUNT, store.authenticate("first" + suffix, replacement));
-            assertEquals(second, store.authenticate("second" + suffix, password));
+            try (FileOutputStream out = new FileOutputStream(receipt)) { out.write(sample); }
+            Expense expense = new Expense(123, "g9", "Test", new BigDecimal("24.90"), 123, receipt.getPath());
+            JSONObject changes = ExpenseStore.save(c, expense);
+            changes.put("records/inputs/b1", "35000.90");
+            changes.put("records/history/r456", new JSONObject().put("id",456).put("label","Test estimate"));
+            first.write(changes);
+            auth.signOut();
+            Tasks.await(auth.signInWithEmailAndPassword(email, password));
+            CloudAccount second = new CloudAccount(user.getUid(), app);
+            android.content.SharedPreferences legacy = c.getSharedPreferences("tax_inputs_" + user.getUid(), Context.MODE_PRIVATE);
+            assertTrue(legacy.edit().putString("legacy", "10.05").commit());
+            second.setData(second.load(c));
+            assertEquals("10.05", second.group("inputs").getString("legacy"));
+            assertTrue(legacy.getAll().isEmpty());
+            assertEquals(new BigDecimal("24.90"), second.total("g9"));
+            assertEquals("35000.90", second.group("inputs").getString("b1"));
+            assertEquals("Test estimate", second.group("history").getJSONObject("r456").getString("label"));
+            JSONObject restored = second.group("expenses").getJSONObject("r123");
+            assertEquals("24.90", restored.getString("amount"));
+            File download = second.preview(c, restored.getString("receipt"));
+            try { assertArrayEquals(sample, CloudAccount.bytes(new FileInputStream(download), 100)); }
+            finally { download.delete(); }
+            JSONObject update = new JSONObject().put("records/history/r456/label","Renamed");
+            ExpenseStore.remove(update, expense);
+            second.write(update);
+            JSONObject edited = first.load(c);
+            assertFalse(edited.has("expenses"));
+            assertEquals("Renamed", edited.getJSONObject("history").getJSONObject("r456").getString("label"));
+            first.deleteAll();
+            assertEquals(0, second.load(c).length());
         } finally {
-            if (store.profile(first) != null && !store.delete(first, password))
-                store.delete(first, replacement);
-            store.delete(second, password);
+            receipt.delete();
+            try {
+                if (auth.getCurrentUser() == null) Tasks.await(auth.signInWithEmailAndPassword(email, password));
+                first.deleteAll();
+                Tasks.await(auth.getCurrentUser().delete());
+            } finally { app.delete(); }
         }
     }
 }

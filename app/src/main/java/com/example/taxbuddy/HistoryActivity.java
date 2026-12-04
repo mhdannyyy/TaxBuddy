@@ -6,6 +6,7 @@ import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.os.Bundle;
+import org.json.JSONObject;
 import android.text.Editable;
 import android.text.InputType;
 import android.text.TextWatcher;
@@ -39,7 +40,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 
-public class HistoryActivity extends AppCompatActivity {
+public class HistoryActivity extends CloudActivity {
 
     public static final String EXTRA_TAB = "tab";
     public static final int TAB_EXPENSES = 0;
@@ -108,6 +109,9 @@ public class HistoryActivity extends AppCompatActivity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         receiptPicker = new ReceiptPicker(this);
+    }
+
+    @Override protected void showRecords() {
         setContentView(R.layout.activity_history);
 
         View root = findViewById(R.id.root);
@@ -174,8 +178,7 @@ public class HistoryActivity extends AppCompatActivity {
     }
 
     @Override
-    protected void onResume() {
-        super.onResume();
+    protected void refreshRecords() {
         refreshList();
     }
 
@@ -538,28 +541,10 @@ public class HistoryActivity extends AppCompatActivity {
                 13, false, hasReceipt ? R.color.tb_green : R.color.tb_text_secondary, 6);
 
         if (hasReceipt) {
-            android.graphics.Bitmap thumb = ReceiptHelper.loadPreviewBitmap(e.receiptUri, 800);
-            if (thumb != null) {
-                ImageView iv = new ImageView(this);
-                iv.setImageBitmap(thumb);
-                iv.setAdjustViewBounds(true);
-                iv.setMaxHeight(dp(220));
-                iv.setScaleType(ImageView.ScaleType.FIT_CENTER);
-                LinearLayout.LayoutParams ivLp = new LinearLayout.LayoutParams(MATCH, WRAP);
-                ivLp.topMargin = dp(12);
-                body.addView(iv, ivLp);
-
-                TextView tapHint = new TextView(this);
-                tapHint.setText("Tap image to view full receipt");
-                tapHint.setTextColor(color(R.color.tb_green));
-                tapHint.setTextSize(12);
-                tapHint.setGravity(Gravity.CENTER);
-                tapHint.setPadding(0, dp(6), 0, 0);
-                body.addView(tapHint, new LinearLayout.LayoutParams(MATCH, WRAP));
-
-                iv.setOnClickListener(v -> ReceiptHelper.showPreviewDialog(this, e.receiptUri));
-                tapHint.setOnClickListener(v -> ReceiptHelper.showPreviewDialog(this, e.receiptUri));
-            }
+            android.widget.Button view = new android.widget.Button(this);
+            view.setText("View receipt");
+            body.addView(view);
+            view.setOnClickListener(v -> ReceiptHelper.showPreviewDialog(this, e.receiptUri));
         }
 
         AlertDialog d = new AlertDialog.Builder(this)
@@ -738,6 +723,7 @@ public class HistoryActivity extends AppCompatActivity {
         updateReceiptUi.run();
 
         ReceiptPicker.Callback onPicked = savedPath -> {
+            ReceiptHelper.deleteStaged(this, receiptPath[0]);
             receiptPath[0] = savedPath;
             actionRow.setVisibility(View.VISIBLE);
             tvOcrStatus.setText("Scanning receipt price with OCR...");
@@ -761,6 +747,7 @@ public class HistoryActivity extends AppCompatActivity {
         btnFile.setOnClickListener(v -> receiptPicker.pickImageOrPdf(onPicked));
         tvViewReceipt.setOnClickListener(v -> ReceiptHelper.showPreviewDialog(this, receiptPath[0]));
         tvRemoveReceipt.setOnClickListener(v -> {
+            ReceiptHelper.deleteStaged(this, receiptPath[0]);
             receiptPath[0] = "";
             updateReceiptUi.run();
         });
@@ -798,6 +785,8 @@ public class HistoryActivity extends AppCompatActivity {
                 .setNegativeButton("Cancel", null)
                 .create();
 
+        dialog.setOnDismissListener(ignored -> ReceiptHelper.deleteStaged(this, receiptPath[0]));
+        final long expenseId = existing == null ? CloudAccount.newId() : existing.id;
         dialog.setOnShowListener(d -> {
             dialog.getButton(AlertDialog.BUTTON_POSITIVE).setTextColor(color(R.color.tb_green));
             dialog.getButton(AlertDialog.BUTTON_NEGATIVE).setTextColor(color(R.color.tb_text_secondary));
@@ -818,13 +807,15 @@ public class HistoryActivity extends AppCompatActivity {
                 }
 
                 ReliefOption opt = reliefOptions.get(chosenRelief[0]);
-                long id = existing != null ? existing.id : System.currentTimeMillis();
-                ExpenseStore.save(this, new Expense(id, opt.key, name,
-                        amount.setScale(2, RoundingMode.HALF_UP), date[0], receiptPath[0]));
-                refreshList();
-                Toast.makeText(this, existing == null ? "Expense added" : "Expense updated",
-                        Toast.LENGTH_SHORT).show();
-                dialog.dismiss();
+                long id = expenseId;
+                Expense expense = new Expense(id, opt.key, name,
+                        amount.setScale(2, RoundingMode.HALF_UP), date[0], receiptPath[0]);
+                saveCloud(() -> ExpenseStore.save(this, expense), () -> {
+                    refreshList();
+                    Toast.makeText(this, existing == null ? "Expense added" : "Expense updated",
+                            Toast.LENGTH_SHORT).show();
+                    dialog.dismiss();
+                });
             });
         });
         dialog.show();
@@ -861,9 +852,14 @@ public class HistoryActivity extends AppCompatActivity {
                 .setTitle("Delete expense?")
                 .setMessage(e.name + " (" + money(e.amount) + ")")
                 .setPositiveButton("Delete", (dlg, w) -> {
-                    ExpenseStore.delete(this, e);
-                    refreshList();
-                    Toast.makeText(this, "Expense deleted", Toast.LENGTH_SHORT).show();
+                    saveCloud(() -> {
+                        JSONObject patch = new JSONObject();
+                        ExpenseStore.remove(patch, e);
+                        return patch;
+                    }, () -> {
+                        refreshList();
+                        Toast.makeText(this, "Expense deleted", Toast.LENGTH_SHORT).show();
+                    });
                 })
                 .setNegativeButton("Cancel", null)
                 .create();
@@ -1079,10 +1075,12 @@ public class HistoryActivity extends AppCompatActivity {
                     etLabel.setError("Required");
                     return;
                 }
-                TaxRecordStore.save(this, r.withLabel(label));
-                refreshList();
-                Toast.makeText(this, "Record renamed", Toast.LENGTH_SHORT).show();
-                dialog.dismiss();
+                TaxRecord renamed = r.withLabel(label);
+                saveCloud(() -> TaxRecordStore.save(renamed), () -> {
+                    refreshList();
+                    Toast.makeText(this, "Record renamed", Toast.LENGTH_SHORT).show();
+                    dialog.dismiss();
+                });
             });
         });
         dialog.show();
@@ -1093,9 +1091,10 @@ public class HistoryActivity extends AppCompatActivity {
                 .setTitle("Delete tax record?")
                 .setMessage(r.label + " (" + money(r.b28.abs()) + ")")
                 .setPositiveButton("Delete", (dlg, w) -> {
-                    TaxRecordStore.delete(this, r.id);
-                    refreshList();
-                    Toast.makeText(this, "Tax record deleted", Toast.LENGTH_SHORT).show();
+                    saveCloud(() -> new JSONObject().put("records/history/r" + r.id, JSONObject.NULL), () -> {
+                        refreshList();
+                        Toast.makeText(this, "Tax record deleted", Toast.LENGTH_SHORT).show();
+                    });
                 })
                 .setNegativeButton("Cancel", null)
                 .create();

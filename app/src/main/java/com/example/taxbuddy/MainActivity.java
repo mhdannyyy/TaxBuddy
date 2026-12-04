@@ -2,7 +2,6 @@ package com.example.taxbuddy;
 
 import android.animation.ValueAnimator;
 import android.content.Intent;
-import android.content.SharedPreferences;
 import android.os.Build;
 import android.os.Bundle;
 import android.util.Patterns;
@@ -30,18 +29,17 @@ public class MainActivity extends AccountScreen {
     private SenCoinView coin;
     private View forgot;
     private AccountWork work;
-    private SharedPreferences prefs;
     private OnBackPressedCallback signupBack;
 
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
-        if (accounts.session() != AccountStore.NO_ACCOUNT) {
+        if (accounts.session() != null) {
             openHome();
             return;
         }
         setContentView(R.layout.activity_main);
         insetForm();
-        prefs = getSharedPreferences("login_prefs", MODE_PRIVATE);
+        getSharedPreferences("login_prefs", MODE_PRIVATE).edit().clear().apply();
         work = new ViewModelProvider(this).get(AccountWork.class);
         nameBox = findViewById(R.id.nameBox);
         emailBox = findViewById(R.id.emailBox);
@@ -61,20 +59,21 @@ public class MainActivity extends AccountScreen {
         clearErrorOnEdit(nameBox);
         clearErrorOnEdit(emailBox);
         clearErrorOnEdit(passwordBox);
-        if (state == null && prefs.getBoolean("remember", false)) {
-            String savedEmail = prefs.getString("username", "");
-            if (Patterns.EMAIL_ADDRESS.matcher(savedEmail).matches()) {
-                email.setText(savedEmail);
-                remember.setChecked(true);
-            }
-        }
         creating = state != null && state.getBoolean("creating");
         renderMode();
         submit.setOnClickListener(v -> submitForm());
         changeMode.setOnClickListener(v -> switchForm());
-        forgot.setOnClickListener(v -> new MaterialAlertDialogBuilder(this)
-                .setTitle(R.string.password_help).setMessage(R.string.help_text)
-                .setPositiveButton(R.string.ok, null).show());
+        forgot.setOnClickListener(v -> {
+            String address = email.getText().toString().trim();
+            if (!Patterns.EMAIL_ADDRESS.matcher(address).matches()) { error(emailBox, R.string.email_required); return; }
+            new MaterialAlertDialogBuilder(this).setTitle(R.string.password_help)
+                    .setMessage(getString(R.string.reset_confirm, address))
+                    .setNegativeButton(R.string.cancel, null)
+                    .setPositiveButton(R.string.send_reset, (dialog, which) ->
+                            com.google.firebase.auth.FirebaseAuth.getInstance().sendPasswordResetEmail(address)
+                                    .addOnCompleteListener(this, task -> message(task.isSuccessful()
+                                            ? R.string.reset_requested : R.string.try_again))).show();
+        });
         password.setOnEditorActionListener((v, action, event) -> {
             if (action != EditorInfo.IME_ACTION_DONE) return false;
             submitForm();
@@ -88,13 +87,6 @@ public class MainActivity extends AccountScreen {
             else if (value == AccountWork.FAILURE) message(R.string.try_again);
             else if (value == AccountStore.NO_ACCOUNT) error(passwordBox, R.string.incorrect_login);
             else {
-                if (!creating) {
-                    SharedPreferences.Editor editor = prefs.edit().putBoolean("remember", remember.isChecked());
-                    if (remember.isChecked()) editor.putString("username", email.getText().toString().trim());
-                    else editor.remove("username");
-                    editor.apply();
-                }
-                accounts.openSession(value);
                 openHome();
             }
         });
@@ -120,7 +112,7 @@ public class MainActivity extends AccountScreen {
         findViewById(R.id.faceScroll).scrollTo(0, 0);
         nameBox.setVisibility(creating ? View.VISIBLE : View.GONE);
         forgot.setVisibility(creating ? View.GONE : View.VISIBLE);
-        remember.setVisibility(creating ? View.GONE : View.VISIBLE);
+        remember.setVisibility(View.GONE);
         passwordBox.setHint(creating ? R.string.signup_password : R.string.password);
         if (Build.VERSION.SDK_INT >= 26) password.setAutofillHints(creating ? "newPassword" : "password");
         signupBack.setEnabled(creating);

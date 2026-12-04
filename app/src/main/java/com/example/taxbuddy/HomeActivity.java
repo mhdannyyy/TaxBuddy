@@ -20,7 +20,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 
-public class HomeActivity extends AppCompatActivity {
+public class HomeActivity extends CloudActivity {
 
     // Chart sectors and the calculator fields that feed each one
     private static final String[] SECTOR_NAMES = {
@@ -40,18 +40,21 @@ public class HomeActivity extends AppCompatActivity {
     private static final String[] INCOME_KEYS = {"b1", "b2", "b3", "b4", "b5"};
 
     private AccountStore accounts;
-    private long accountId;
+    private String accountId;
     private TextView tvIncomeValue;
     private DonutChartView chartExpenses;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+    }
+
+    @Override protected void showRecords() {
 
         // Profile/login: only a signed-in account may see the homepage
         accounts = AccountStore.get(this);
         accountId = accounts.session();
-        if (accountId == AccountStore.NO_ACCOUNT) {
+        if (accountId == null) {
             AccountScreen.goToLogin(this, 0);
             return;
         }
@@ -90,8 +93,7 @@ public class HomeActivity extends AppCompatActivity {
     }
 
     @Override
-    protected void onResume() {
-        super.onResume();
+    protected void refreshRecords() {
         if (isFinishing()) return;
         // Refresh every time we come back from the calculator or the profile page
         loadIncome();
@@ -104,14 +106,6 @@ public class HomeActivity extends AppCompatActivity {
         BigDecimal total = BigDecimal.ZERO;
         for (String key : INCOME_KEYS) {
             total = total.add(TaxData.num(TaxData.get(this, key)));
-        }
-
-        // Nothing entered in the calculator yet: fall back to the income saved on the account
-        if (total.signum() == 0) {
-            AccountStore.Profile profile = accounts.profile(accountId);
-            if (profile != null && profile.income != null) {
-                total = TaxData.num(profile.income);
-            }
         }
 
         if (total.signum() == 0) {

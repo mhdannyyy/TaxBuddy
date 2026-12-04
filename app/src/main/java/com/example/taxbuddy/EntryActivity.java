@@ -4,6 +4,7 @@ import android.app.DatePickerDialog;
 import android.content.res.ColorStateList;
 import android.graphics.Typeface;
 import android.os.Bundle;
+import org.json.JSONObject;
 import android.text.InputType;
 import android.view.Gravity;
 import android.view.View;
@@ -39,7 +40,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 
-public class EntryActivity extends AppCompatActivity {
+public class EntryActivity extends CloudActivity {
 
     public static final String EXTRA_ITEM = "item_id";
 
@@ -67,6 +68,9 @@ public class EntryActivity extends AppCompatActivity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         receiptPicker = new ReceiptPicker(this);
+    }
+
+    @Override protected void showRecords() {
 
 
         item = TaxCatalog.findItem(getIntent().getStringExtra(EXTRA_ITEM));
@@ -113,7 +117,7 @@ public class EntryActivity extends AppCompatActivity {
     // =====================================================================
 
     private void addField(TaxCatalog.Field f) {
-        String saved = TaxData.get(this, f.key);
+        String saved = TaxData.get(this, f);
 
         if (f.type == TaxCatalog.TOGGLE) {
             SwitchCompat sc = new SwitchCompat(this);
@@ -159,6 +163,7 @@ public class EntryActivity extends AppCompatActivity {
             EditText et = makeEdit(isCount ? "0" : "0.00", isCount
                     ? InputType.TYPE_CLASS_NUMBER
                     : InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_FLAG_DECIMAL);
+            if (f.key.equals("kidsU18") || f.key.equals("kidsHigh")) et.setHint("Number of children");
             et.setText(saved);
             fieldsLayout.addView(et, new LinearLayout.LayoutParams(MATCH, dp(50)));
             edits.put(f.key, et);
@@ -315,8 +320,13 @@ public class EntryActivity extends AppCompatActivity {
                     .setTitle("Delete expense?")
                     .setMessage(e.name + " (" + money(e.amount) + ")")
                     .setPositiveButton("Delete", (dlg, w) -> {
-                        ExpenseStore.delete(this, e);
-                        refreshBlock(block);
+                        saveCloud(() -> {
+                        JSONObject patch = new JSONObject();
+                        ExpenseStore.remove(patch, e);
+                        return patch;
+                    }, () -> {
+                            refreshBlock(block);
+                    });
                     })
                     .setNegativeButton("Cancel", null)
                     .create();
@@ -424,6 +434,7 @@ public class EntryActivity extends AppCompatActivity {
         updateReceiptUi.run();
 
         ReceiptPicker.Callback onPicked = savedPath -> {
+            ReceiptHelper.deleteStaged(this, receiptPath[0]);
             receiptPath[0] = savedPath;
             actionRow.setVisibility(View.VISIBLE);
             tvOcrStatus.setText("Scanning receipt price with OCR...");
@@ -447,6 +458,7 @@ public class EntryActivity extends AppCompatActivity {
         btnFile.setOnClickListener(v -> receiptPicker.pickImageOrPdf(onPicked));
         tvViewReceipt.setOnClickListener(v -> ReceiptHelper.showPreviewDialog(this, receiptPath[0]));
         tvRemoveReceipt.setOnClickListener(v -> {
+            ReceiptHelper.deleteStaged(this, receiptPath[0]);
             receiptPath[0] = "";
             updateReceiptUi.run();
         });
@@ -484,6 +496,8 @@ public class EntryActivity extends AppCompatActivity {
                 .setNegativeButton("Cancel", null)
                 .create();
 
+        dialog.setOnDismissListener(ignored -> ReceiptHelper.deleteStaged(this, receiptPath[0]));
+        final long expenseId = existing == null ? CloudAccount.newId() : existing.id;
         dialog.setOnShowListener(d -> {
             dialog.getButton(AlertDialog.BUTTON_POSITIVE).setTextColor(color(R.color.tb_green));
             dialog.getButton(AlertDialog.BUTTON_NEGATIVE).setTextColor(color(R.color.tb_text_secondary));
@@ -502,11 +516,13 @@ public class EntryActivity extends AppCompatActivity {
                     etAmount.setError("Enter an amount above 0");
                     return;
                 }
-                long id = existing != null ? existing.id : System.currentTimeMillis();
-                ExpenseStore.save(this, new Expense(id, block.field.key, name,
-                        amount.setScale(2, RoundingMode.HALF_UP), date[0], receiptPath[0]));
-                refreshBlock(block);
-                dialog.dismiss();
+                long id = expenseId;
+                Expense expense = new Expense(id, block.field.key, name,
+                        amount.setScale(2, RoundingMode.HALF_UP), date[0], receiptPath[0]);
+                saveCloud(() -> ExpenseStore.save(this, expense), () -> {
+                    refreshBlock(block);
+                    dialog.dismiss();
+                });
             });
         });
         dialog.show();
@@ -551,6 +567,11 @@ public class EntryActivity extends AppCompatActivity {
             } else if (f.type == TaxCatalog.AMOUNT || f.type == TaxCatalog.COUNT) {
                 EditText et = edits.get(f.key);
                 String s = et.getText().toString().trim();
+                if (f.type == TaxCatalog.COUNT && !s.isEmpty() && !s.matches("[0-9]+")) {
+                    et.setError("Enter a whole number.");
+                    et.requestFocus();
+                    return;
+                }
                 if (!s.isEmpty()) {
                     try {
                         BigDecimal x = new BigDecimal(s);
@@ -574,11 +595,12 @@ public class EntryActivity extends AppCompatActivity {
             }
         }
 
-        for (Map.Entry<String, String> e : pending.entrySet()) {
-            TaxData.put(this, e.getKey(), e.getValue());
-        }
-        Toast.makeText(this, "Saved", Toast.LENGTH_SHORT).show();
-        finish();
+        saveCloud(() -> {
+            JSONObject patch = new JSONObject();
+            for (Map.Entry<String, String> e : pending.entrySet())
+                patch.put("records/inputs/" + e.getKey(), e.getValue().isEmpty() ? JSONObject.NULL : e.getValue());
+            return patch;
+        }, this::finish);
     }
 
     private void confirmClear() {
@@ -597,11 +619,15 @@ public class EntryActivity extends AppCompatActivity {
     }
 
     private void clearItem() {
-        for (TaxCatalog.Field f : item.fields) {
-            if (f.type == TaxCatalog.EXPENSE) ExpenseStore.clearField(this, f.key);
-            else TaxData.put(this, f.key, "");
-        }
-        finish();
+        saveCloud(() -> {
+            JSONObject patch = new JSONObject();
+            for (TaxCatalog.Field f : item.fields) {
+                patch.put("records/inputs/" + f.key, JSONObject.NULL);
+                if (f.type == TaxCatalog.EXPENSE)
+                    for (Expense expense : ExpenseStore.list(this, f.key)) ExpenseStore.remove(patch, expense);
+            }
+            return patch;
+        }, this::finish);
     }
 
     // =====================================================================

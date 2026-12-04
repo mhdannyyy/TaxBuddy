@@ -3,6 +3,7 @@ package com.example.taxbuddy;
 import android.content.Intent;
 import android.graphics.Typeface;
 import android.os.Bundle;
+import org.json.JSONObject;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.View;
@@ -29,7 +30,7 @@ import java.util.HashMap;
 import java.util.Locale;
 import java.util.Map;
 
-public class CalculateActivity extends AppCompatActivity {
+public class CalculateActivity extends CloudActivity {
 
     private static final int MATCH = ViewGroup.LayoutParams.MATCH_PARENT;
     private static final int WRAP = ViewGroup.LayoutParams.WRAP_CONTENT;
@@ -42,6 +43,9 @@ public class CalculateActivity extends AppCompatActivity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+    }
+
+    @Override protected void showRecords() {
         setContentView(R.layout.activity_calculate);
 
         View root = findViewById(R.id.root);
@@ -67,8 +71,7 @@ public class CalculateActivity extends AppCompatActivity {
     }
 
     @Override
-    protected void onResume() {
-        super.onResume();
+    protected void refreshRecords() {
         refreshSummaries();
         resultCard.setVisibility(View.GONE); // inputs may have changed, so hide the old result
     }
@@ -175,7 +178,7 @@ public class CalculateActivity extends AppCompatActivity {
         // Single choice item: show the chosen option
         if (item.fields.size() == 1 && item.fields.get(0).type == TaxCatalog.CHOICE) {
             TaxCatalog.Field f = item.fields.get(0);
-            int idx = TaxData.num(TaxData.get(this, f.key)).intValue();
+            int idx = TaxData.num(TaxData.get(this, f)).intValue();
             if (idx < 0 || idx >= f.options.length) idx = 0;
             return f.options[idx];
         }
@@ -183,7 +186,7 @@ public class CalculateActivity extends AppCompatActivity {
         int entered = 0;
         BigDecimal total = BigDecimal.ZERO;
         for (TaxCatalog.Field f : item.fields) {
-            BigDecimal v = TaxData.num(TaxData.get(this, f.key));
+            BigDecimal v = TaxData.num(TaxData.get(this, f));
             if (v.signum() != 0) entered++;
             if (f.type == TaxCatalog.AMOUNT || f.type == TaxCatalog.EXPENSE) total = total.add(v);
         }
@@ -205,7 +208,29 @@ public class CalculateActivity extends AppCompatActivity {
                     Toast.LENGTH_LONG).show();
             return;
         }
+        String young = TaxData.get(this, "kidsU18");
+        String studying = TaxData.get(this, "kidsHigh");
+        boolean valid = young.matches("[0-9]*") && studying.matches("[0-9]*");
+        BigDecimal count = in.get("kidsU18").add(in.get("kidsHigh"));
+        // A review prompt catches values entered in ringgit without imposing a tax eligibility limit.
+        if (!valid || count.compareTo(BigDecimal.valueOf(100)) >= 0) {
+            resultCard.setVisibility(View.GONE);
+            AlertDialog.Builder review = new AlertDialog.Builder(this)
+                    .setTitle("Check the number of children")
+                    .setMessage("Under 18: " + (young.isEmpty() ? "0" : young)
+                            + "\nQualifying higher education: " + (studying.isEmpty() ? "0" : studying)
+                            + "\n\nEnter 1 for one child. TaxBuddy applies the relief rate automatically.")
+                    .setPositiveButton("Edit counts", (d, w) -> editChildren())
+                    .setNegativeButton("Cancel", null);
+            if (valid) review.setNeutralButton("Counts are correct", (d, w) -> showResult(TaxCalculator.calculate(in)));
+            review.show();
+            return;
+        }
         showResult(TaxCalculator.calculate(in));
+    }
+
+    private void editChildren() {
+        startActivity(new Intent(this, EntryActivity.class).putExtra(EntryActivity.EXTRA_ITEM, "g16"));
     }
 
     private void showResult(TaxCalculator.Result r) {
@@ -247,6 +272,15 @@ public class CalculateActivity extends AppCompatActivity {
         addText("Relief breakdown", 14, true, R.color.tb_text_primary, 18);
         for (Map.Entry<String, BigDecimal> e : r.reliefs.entrySet()) {
             row(e.getKey(), e.getValue(), false);
+            if ("G16 Children".equals(e.getKey())) {
+                addText(TaxData.num(TaxData.get(this, "kidsU18")).toPlainString() + " × RM 2,000 (under 18)\n"
+                        + TaxData.num(TaxData.get(this, "kidsHigh")).toPlainString()
+                        + " × RM 8,000 (qualifying higher education)", 13, false, R.color.tb_text_secondary, 4);
+                android.widget.Button edit = new android.widget.Button(this);
+                edit.setText("Edit child counts");
+                edit.setOnClickListener(v -> editChildren());
+                resultContainer.addView(edit);
+            }
         }
 
         TextView btnSaveRecord = new TextView(this);
@@ -308,6 +342,7 @@ public class CalculateActivity extends AppCompatActivity {
                 .setNegativeButton("Cancel", null)
                 .create();
 
+        final long recordId = CloudAccount.newId();
         dialog.setOnShowListener(d -> {
             dialog.getButton(AlertDialog.BUTTON_POSITIVE).setTextColor(color(R.color.tb_green));
             dialog.getButton(AlertDialog.BUTTON_NEGATIVE).setTextColor(color(R.color.tb_text_secondary));
@@ -317,12 +352,13 @@ public class CalculateActivity extends AppCompatActivity {
                 if (label.isEmpty()) label = "YA 2025 Estimate";
 
                 long now = System.currentTimeMillis();
-                TaxRecord record = TaxRecord.fromResult(now, "YA 2025", label, now, r);
-                TaxRecordStore.save(this, record);
+                TaxRecord record = TaxRecord.fromResult(recordId, "YA 2025", label, now, r);
+                saveCloud(() -> TaxRecordStore.save(record), () -> {
 
-                btnSaveRecord.setText("SAVED TO HISTORY âœ“");
-                Toast.makeText(this, "Tax summary saved to History", Toast.LENGTH_SHORT).show();
-                dialog.dismiss();
+                    btnSaveRecord.setText("SAVED TO HISTORY âœ“");
+                    Toast.makeText(this, "Tax summary saved to History", Toast.LENGTH_SHORT).show();
+                    dialog.dismiss();
+                });
             });
         });
         dialog.show();
@@ -334,12 +370,13 @@ public class CalculateActivity extends AppCompatActivity {
     }
 
     private void resetAll() {
-        ExpenseStore.clearAll(this);
-        TaxData.clearAll(this);
+        saveCloud(() -> new JSONObject().put("records/expenses", JSONObject.NULL)
+                .put("receipts", JSONObject.NULL).put("records/inputs", JSONObject.NULL), () -> {
         refreshSummaries();
         resultCard.setVisibility(View.GONE);
         scroll.smoothScrollTo(0, 0);
         Toast.makeText(this, "All entries cleared", Toast.LENGTH_SHORT).show();
+        });
     }
 
     // =====================================================================

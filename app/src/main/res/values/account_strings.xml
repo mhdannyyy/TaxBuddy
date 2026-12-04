@@ -29,7 +29,9 @@
     <string name="back">Back</string>
     <string name="cancel">Cancel</string>
     <string name="ok">Got it</string>
-    <string name="help_text">This prototype stores accounts on this device. If you’re signed in, you can change your password in Profile. Email recovery is unavailable for device-only accounts.</string>
+    <string name="reset_confirm">Send a password reset link to %1$s?</string>
+    <string name="send_reset">Send link</string>
+    <string name="reset_requested">If this email has an account, check its inbox for a reset link.</string>
     <string name="email_label">Sign-in email</string>
     <string name="name_required">Enter your name.</string>
     <string name="email_required">Enter a valid email address.</string>
@@ -41,7 +43,7 @@
     <string name="current_incorrect">Your current password is incorrect.</string>
     <string name="new_different">Choose a different password.</string>
     <string name="password_mismatch">The new passwords must match.</string>
-    <string name="delete_explanation">Enter your current password to permanently delete this account and its saved income from this device.</string>
+    <string name="delete_explanation">Enter your current password to permanently delete your TaxBuddy account and all its saved tax records and receipts in Firebase.</string>
     <string name="delete_done">Account deleted</string>
     <string name="sign_out_done">Signed out</string>
     <string name="save_password">Save password</string>

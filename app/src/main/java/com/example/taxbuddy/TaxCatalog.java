@@ -83,7 +83,7 @@ public class TaxCatalog {
                         "Joint assessment needs marital status 'Married'. It gives the RM4,000 spouse relief (G14) and the spouse rebate.",
                         choice("joint", "Assessment type", "Individual / separate assessment", "Joint - spouse has no income")),
                 item("dependants", "Dependants",
-                        "Unmarried children only. Disabled-child and 50% shared claims are not supported yet.",
+                        "Enter the number of eligible unmarried children in each group. For one child, enter 1. Disabled-child and 50% shared claims are not supported yet.",
                         cnt("kidsU18", "Children under 18 (G16, RM2,000 each)"),
                         cnt("kidsHigh", "Children 18+ in higher education (G16, RM8,000 each)"))));
 
@@ -124,7 +124,7 @@ public class TaxCatalog {
                         "The RM4,000 spouse relief comes from choosing 'Joint - spouse has no income' under Assessment type.",
                         tog("disSpouse", "Spouse is disabled (G15, +RM6,000)"),
                         amt("alimony", "Alimony paid to former wife (G14, RM)")),
-                item("g16", "Children (G16)", "Same counts as Dependants.",
+                item("g16", "Children (G16)", "Use the same child counts as Dependants. For one child, enter 1. TaxBuddy applies the relief amount automatically.",
                         cnt("kidsU18", "Children under 18 (RM2,000 each)"),
                         cnt("kidsHigh", "Children 18+ in higher education (RM8,000 each)")),
                 item("g11", "Breastfeeding equipment (G11)", "Limit RM1,000, once every 2 years.",

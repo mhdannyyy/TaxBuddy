@@ -89,12 +89,12 @@ public final class SecurityDialog extends DialogFragment {
             }
         }
         AccountStore store = AccountStore.get(requireContext());
-        long id = store.session();
+        String id = store.session();
         boolean delete = deleting;
         busy(true);
         work.start(() -> {
-            boolean ok = delete ? store.delete(id, old) : store.changePassword(id, old, next);
-            return ok ? id : AccountStore.NO_ACCOUNT;
+            boolean ok = store.secureChange(id, old, delete ? null : next);
+            return ok ? AccountStore.SUCCESS : AccountStore.NO_ACCOUNT;
         });
     }
 
