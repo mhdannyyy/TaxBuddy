@@ -47,6 +47,7 @@ public class CalculateActivity extends CloudActivity {
 
     @Override protected void showRecords() {
         setContentView(R.layout.activity_calculate);
+        Shell.attach(this,2);
 
         View root = findViewById(R.id.root);
         ViewCompat.setOnApplyWindowInsetsListener(root, (v, insets) -> {
@@ -56,24 +57,82 @@ public class CalculateActivity extends CloudActivity {
             return insets;
         });
         WindowInsetsControllerCompat controller = new WindowInsetsControllerCompat(getWindow(), root);
-        controller.setAppearanceLightStatusBars(false);
-        controller.setAppearanceLightNavigationBars(false);
+        controller.setAppearanceLightStatusBars(Shell.light(this));
+        controller.setAppearanceLightNavigationBars(Shell.light(this));
 
         scroll = findViewById(R.id.scroll);
         sections = findViewById(R.id.sections);
         resultCard = findViewById(R.id.resultCard);
         resultContainer = findViewById(R.id.resultContainer);
 
-        for (TaxCatalog.Section s : TaxCatalog.sections()) buildSection(s);
-
         findViewById(R.id.btnCalculate).setOnClickListener(v -> calculate());
-        findViewById(R.id.tvReset).setOnClickListener(v -> resetAll());
+        findViewById(R.id.tvReset).setOnClickListener(v -> new AlertDialog.Builder(this)
+                .setTitle("Clear this draft?").setMessage("Saved History records will still be available.")
+                .setPositiveButton("Clear draft",(d,w)->resetAll()).setNegativeButton("Cancel",null).show());
     }
 
-    @Override
-    protected void refreshRecords() {
+    private static final String[] STAGES={"Income","Personal information","Tax reliefs","Payments and rebates","Review your estimate"};
+    private int stage;
+    private long submittedId;
+
+    @Override protected void refreshRecords() {
+        stage=Math.max(0, Math.min(4,cloud.group("draft").optInt("stage")));
+        drawStage();
+        resultCard.setVisibility(View.GONE);
+    }
+
+    private void move(int next){
+        saveCloud(()->new JSONObject().put("records/draft/stage",next),()->{
+            stage=next;drawStage();resultCard.setVisibility(View.GONE);scroll.scrollTo(0,0);
+        });
+    }
+
+    private void drawStage(){
+        sections.removeAllViews();summaryViews.clear();
+        TextView heading=new TextView(this);
+        heading.setText("Step "+(stage+1)+" of 5 · "+STAGES[stage]);heading.setTextSize(22);sections.addView(heading);
+        android.widget.ProgressBar progress=new android.widget.ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal);
+        progress.setMax(5);progress.setProgress(stage+1,Shell.motion(this));sections.addView(progress);
+        java.util.List<TaxCatalog.Section> groups=TaxCatalog.sections();
+        switch(stage){
+            case 0:
+                addItemRow(sections,TaxCatalog.findItem("b1"));
+                for(String key:new String[]{"b2","b3","b4","b5"}){
+                    TaxCatalog.Item item=TaxCatalog.findItem(key);
+                    android.widget.CheckBox include=new android.widget.CheckBox(this);include.setText(item.title);
+                    boolean on=cloud.group("draft").optBoolean("include_"+key,!TaxData.get(this,key).isEmpty());
+                    include.setChecked(on);sections.addView(include);
+                    if(on)addItemRow(sections,item);
+                    include.setOnClickListener(v->{include.setChecked(on);
+                        saveCloud(()->new JSONObject().put("records/draft/include_"+key,!on),this::drawStage);
+                    });
+                }
+                break;
+            case 1:
+                for(TaxCatalog.Item item:groups.get(0).items)
+                    if(!item.id.equals("assessment")||"1".equals(TaxData.get(this,"marital")))addItemRow(sections,item);
+                break;
+            case 2:
+                buildSection(groups.get(2));buildSection(groups.get(3));buildSection(groups.get(4));
+                buildSection(new TaxCatalog.Section("Advanced reliefs and exemptions",false,TaxCatalog.findItem("b7"),TaxCatalog.findItem("g18"),TaxCatalog.findItem("g21"),TaxCatalog.findItem("g22")));
+                break;
+            case 3:
+                buildSection(new TaxCatalog.Section("Payments and rebates",true,groups.get(5).items.toArray(new TaxCatalog.Item[0])));
+                buildSection(groups.get(6));break;
+            default:
+                sections.addView(Shell.action(this,"Edit income",()->move(0)));
+                for(TaxCatalog.Section group:groups)for(TaxCatalog.Item item:group.items){
+                    if(item.id.equals("g16"))continue;
+                    if(item.id.equals("assessment")&&!"1".equals(TaxData.get(this,"marital")))continue;
+                    if(!cloud.group("draft").optBoolean("include_"+item.id,true))continue;
+                    if(!summary(item).equals("Not set"))addItemRow(sections,item);
+                }
+        }
         refreshSummaries();
-        resultCard.setVisibility(View.GONE); // inputs may have changed, so hide the old result
+        if(stage==0||stage==2||stage==3)sections.addView(Shell.action(this,"Help with this stage",()->startActivity(new Intent(this,GuideActivity.class))));
+        if(stage>0)sections.addView(Shell.action(this,"Back",()->move(stage-1)));
+        if(stage<4)sections.addView(Shell.action(this,"Continue",()->move(stage+1)));
+        findViewById(R.id.btnCalculate).setVisibility(stage==4?View.VISIBLE:View.GONE);
     }
 
     // =====================================================================
@@ -147,6 +206,7 @@ public class CalculateActivity extends CloudActivity {
         row.addView(name, new LinearLayout.LayoutParams(0, WRAP, 1f));
 
         TextView summary = new TextView(this);
+        summary.setMaxWidth(dp(132));
         summary.setTextColor(color(R.color.tb_text_secondary));
         summary.setTextSize(12);
         summary.setGravity(Gravity.END);
@@ -183,6 +243,15 @@ public class CalculateActivity extends CloudActivity {
             return f.options[idx];
         }
 
+        if(stage==4){
+            java.util.List<String> values=new java.util.ArrayList<>();
+            for(TaxCatalog.Field field:item.fields){
+                if(!TaxData.applies(this,field.key))continue;
+                String value=TaxData.get(this,field);
+                if(!value.isEmpty())values.add(field.type==TaxCatalog.AMOUNT||field.type==TaxCatalog.EXPENSE?money(TaxData.num(value)):value);
+            }
+            return values.isEmpty()?"Not set":android.text.TextUtils.join(" · ",values);
+        }
         int entered = 0;
         BigDecimal total = BigDecimal.ZERO;
         for (TaxCatalog.Field f : item.fields) {
@@ -200,13 +269,24 @@ public class CalculateActivity extends CloudActivity {
     // =====================================================================
 
     private void calculate() {
+        for(TaxCatalog.Section group:TaxCatalog.sections())for(TaxCatalog.Item item:group.items)for(TaxCatalog.Field field:item.fields){
+            if(!TaxData.applies(this,field.key))continue;
+            String raw=TaxData.get(this,field);
+            if(!TaxData.validNumber(raw,field.type!=TaxCatalog.AMOUNT && field.type!=TaxCatalog.EXPENSE)){
+                new AlertDialog.Builder(this).setTitle("Review "+item.title).setMessage("A saved value is outside the supported numeric format.")
+                        .setPositiveButton("Edit",(d,w)->startActivity(new Intent(this,EntryActivity.class).putExtra(EntryActivity.EXTRA_ITEM,item.id))).show();
+                return;
+            }
+        }
         Map<String, BigDecimal> in = TaxData.toInputs(this);
 
-        boolean married = in.get("marital").intValue() == 1;
-        if (!married && in.get("joint").signum() > 0) {
-            Toast.makeText(this, "Joint assessment needs marital status 'Married'",
-                    Toast.LENGTH_LONG).show();
-            return;
+        boolean confirmedIncome=false;
+        for(String k:new String[]{"b1","b2","b3","b4","b5"}) {
+            if(cloud.group("inputs").has(k) && cloud.group("draft").optBoolean("include_"+k,true))confirmedIncome=true;
+        }
+        if(!confirmedIncome){
+            new AlertDialog.Builder(this).setMessage("Enter your income before calculating. Enter 0 if applicable.")
+                    .setPositiveButton("Income",(d,w)->move(0)).show();return;
         }
         String young = TaxData.get(this, "kidsU18");
         String studying = TaxData.get(this, "kidsHigh");
@@ -222,11 +302,54 @@ public class CalculateActivity extends CloudActivity {
                             + "\n\nEnter 1 for one child. TaxBuddy applies the relief rate automatically.")
                     .setPositiveButton("Edit counts", (d, w) -> editChildren())
                     .setNegativeButton("Cancel", null);
-            if (valid) review.setNeutralButton("Counts are correct", (d, w) -> showResult(TaxCalculator.calculate(in)));
+            if (valid) review.setNeutralButton("Counts are correct", (d, w) -> submitEstimate(in));
             review.show();
             return;
         }
-        showResult(TaxCalculator.calculate(in));
+        submitEstimate(in);
+    }
+
+    private void submitEstimate(Map<String,BigDecimal> inputs){
+        if(inputs.get("joint").intValue()==2){
+            new AlertDialog.Builder(this).setTitle("Spouse transfer needs review").setMessage("This route requires both spouses’ transfer figures. Use the YA 2025 Form BE notes before preparing a combined assessment.").setPositiveButton("Review assessment",(d,w)->move(1)).show();
+            return;
+        }
+        TaxCalculator.Result result;
+        try{result=TaxCalculator.calculate(inputs);}
+        catch(IllegalArgumentException invalid){new AlertDialog.Builder(this).setTitle("Review your inputs").setMessage(invalid.getMessage()).setPositiveButton("Reliefs",(d,w)->move(2)).show();return;}
+        if(result.outsideBe){showResult(result);return;}
+        java.util.TreeMap<String,BigDecimal> ordered=new java.util.TreeMap<>(inputs);
+        String signature=cloud.group("draft").optString("series","initial")+"|"+ordered;
+        long id=java.util.UUID.nameUUIDFromBytes(signature.getBytes(java.nio.charset.StandardCharsets.UTF_8)).getMostSignificantBits() & 0x001fffffffffffffL;
+        submittedId=id;
+        if(cloud.group("history").has("r"+id)){showResult(result);return;}
+        long now=System.currentTimeMillis();
+        TaxRecord record=TaxRecord.fromResult(id,"YA 2025","YA 2025 estimate",now,result);
+        persist(()->{
+            JSONObject patch=TaxRecordStore.save(record);
+            JSONObject row=patch.getJSONObject("records/history/r"+id);
+            row.put("status","completed");JSONObject confirmed=new JSONObject();
+            for(Map.Entry<String,BigDecimal> entry:ordered.entrySet())confirmed.put(entry.getKey(),entry.getValue().toPlainString());
+            row.put("inputs",confirmed);
+            row.put("notification",new JSONObject().put("read",false).put("hidden",false));
+            return patch;
+        },()->{
+            showResult(result);
+            if(TaxBuddyApp.settings(this).getBoolean("banners_"+cloud.uid,true)){
+                LinearLayout banner=new LinearLayout(this);
+                banner.setOrientation(LinearLayout.VERTICAL);banner.setBackgroundResource(R.drawable.bg_card);
+                banner.setPadding(dp(12),dp(8),dp(12),dp(8));
+                TextView title=new TextView(this);title.setText("✓  Tax calculation completed");title.setTextColor(color(R.color.tb_green));
+                title.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);banner.addView(title);
+                TextView message=new TextView(this);message.setText("Your YA 2025 summary is ready.");banner.addView(message);
+                LinearLayout actions=new LinearLayout(this);banner.addView(actions);
+                actions.addView(Shell.action(this,"View results",()->Inbox.openRecord(this,id)));
+                actions.addView(Shell.action(this,"Dismiss",()->resultContainer.removeView(banner)));
+                resultContainer.addView(banner,0);
+                if(Shell.motion(this)){banner.setAlpha(0);banner.setTranslationY(dp(6));banner.animate().alpha(1).translationY(0).setDuration(180);}
+                banner.postDelayed(()->resultContainer.removeView(banner),8000);
+            }
+        },id);
     }
 
     private void editChildren() {
@@ -269,13 +392,14 @@ public class CalculateActivity extends CloudActivity {
         if (r.credits.signum() > 0) row("Tax credits (B23 + B24)", r.credits, false);
         row("Tax already paid (B27)", r.b27, false);
 
+        final int breakdownStart=resultContainer.getChildCount();
         addText("Relief breakdown", 14, true, R.color.tb_text_primary, 18);
         for (Map.Entry<String, BigDecimal> e : r.reliefs.entrySet()) {
             row(e.getKey(), e.getValue(), false);
             if ("G16 Children".equals(e.getKey())) {
-                addText(TaxData.num(TaxData.get(this, "kidsU18")).toPlainString() + " � RM 2,000 (under 18)\n"
+                addText(TaxData.num(TaxData.get(this, "kidsU18")).toPlainString() + " × RM 2,000 (under 18)\n"
                         + TaxData.num(TaxData.get(this, "kidsHigh")).toPlainString()
-                        + " � RM 8,000 (qualifying higher education)", 13, false, R.color.tb_text_secondary, 4);
+                        + " × RM 8,000 (qualifying higher education)", 13, false, R.color.tb_text_secondary, 4);
                 android.widget.Button edit = new android.widget.Button(this);
                 edit.setText("Edit child counts");
                 edit.setOnClickListener(v -> editChildren());
@@ -283,96 +407,27 @@ public class CalculateActivity extends CloudActivity {
             }
         }
 
-        TextView btnSaveRecord = new TextView(this);
-        btnSaveRecord.setText("SAVE RECORD");
-        btnSaveRecord.setTextColor(color(R.color.tb_text_primary));
-        btnSaveRecord.setTextSize(14);
-        btnSaveRecord.setTypeface(btnSaveRecord.getTypeface(), Typeface.BOLD);
-        btnSaveRecord.setGravity(Gravity.CENTER);
-        btnSaveRecord.setBackgroundResource(R.drawable.bg_button_green);
-        btnSaveRecord.setClickable(true);
-        btnSaveRecord.setFocusable(true);
-        LinearLayout.LayoutParams saveLp = new LinearLayout.LayoutParams(MATCH, dp(48));
-        saveLp.topMargin = dp(20);
-        resultContainer.addView(btnSaveRecord, saveLp);
-
-        TextView tvViewHistory = new TextView(this);
-        tvViewHistory.setText("View saved records in History");
-        tvViewHistory.setTextColor(color(R.color.tb_green));
-        tvViewHistory.setTextSize(13);
-        tvViewHistory.setGravity(Gravity.CENTER);
-        tvViewHistory.setPadding(0, dp(12), 0, dp(4));
-        tvViewHistory.setClickable(true);
-        tvViewHistory.setFocusable(true);
-        resultContainer.addView(tvViewHistory, new LinearLayout.LayoutParams(MATCH, WRAP));
-
-        btnSaveRecord.setOnClickListener(v -> showSaveRecordDialog(r, btnSaveRecord));
-        tvViewHistory.setOnClickListener(v -> {
-            Intent i = new Intent(this, HistoryActivity.class);
-            i.putExtra(HistoryActivity.EXTRA_TAB, HistoryActivity.TAB_RECORDS);
-            startActivity(i);
+        int breakdownEnd=resultContainer.getChildCount();
+        android.widget.Button breakdown=Shell.action(this,"Show relief breakdown",()->{});
+        for(int i=breakdownStart;i<breakdownEnd;i++)resultContainer.getChildAt(i).setVisibility(View.GONE);
+        breakdown.setOnClickListener(v->{
+            boolean expand=resultContainer.getChildAt(breakdownStart).getVisibility()!=View.VISIBLE;
+            for(int i=breakdownStart;i<breakdownEnd;i++)resultContainer.getChildAt(i).setVisibility(expand?View.VISIBLE:View.GONE);
+            breakdown.setText(expand?"Hide relief breakdown":"Show relief breakdown");
         });
-
+        resultContainer.addView(breakdown);
+        resultContainer.addView(Shell.action(this,"Open saved result",()->Inbox.openRecord(this,submittedId)));
         resultCard.setVisibility(View.VISIBLE);
         scrollToResult();
     }
-    private void showSaveRecordDialog(TaxCalculator.Result r, TextView btnSaveRecord) {
-        LinearLayout box = new LinearLayout(this);
-        box.setOrientation(LinearLayout.VERTICAL);
-        box.setPadding(dp(20), dp(12), dp(20), 0);
-
-        EditText etLabel = new EditText(this);
-        etLabel.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
-        etLabel.setHint("Record name (e.g. YA 2025 Final)");
-        etLabel.setHintTextColor(color(R.color.tb_text_secondary));
-        etLabel.setTextColor(color(R.color.tb_text_primary));
-        etLabel.setTextSize(15);
-        etLabel.setSingleLine(true);
-        etLabel.setBackgroundResource(R.drawable.bg_field);
-        etLabel.setPadding(dp(14), 0, dp(14), 0);
-        int nextNum = TaxRecordStore.listAll(this).size() + 1;
-        etLabel.setText("YA 2025 Estimate #" + nextNum);
-        etLabel.setSelection(etLabel.getText().length());
-        box.addView(etLabel, new LinearLayout.LayoutParams(MATCH, dp(48)));
-
-        AlertDialog dialog = new AlertDialog.Builder(this)
-                .setTitle("Save tax record")
-                .setView(box)
-                .setPositiveButton("Save", null)
-                .setNegativeButton("Cancel", null)
-                .create();
-
-        final long recordId = CloudAccount.newId();
-        dialog.setOnShowListener(d -> {
-            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setTextColor(color(R.color.tb_green));
-            dialog.getButton(AlertDialog.BUTTON_NEGATIVE).setTextColor(color(R.color.tb_text_secondary));
-
-            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
-                String label = etLabel.getText().toString().trim();
-                if (label.isEmpty()) label = "YA 2025 Estimate";
-
-                long now = System.currentTimeMillis();
-                TaxRecord record = TaxRecord.fromResult(recordId, "YA 2025", label, now, r);
-                saveCloud(() -> TaxRecordStore.save(record), () -> {
-
-                    btnSaveRecord.setText("SAVED TO HISTORY ✓");
-                    Toast.makeText(this, "Tax summary saved to History", Toast.LENGTH_SHORT).show();
-                    dialog.dismiss();
-                });
-            });
-        });
-        dialog.show();
-    }
-
-
     private void scrollToResult() {
         scroll.post(() -> scroll.smoothScrollTo(0, resultCard.getTop() - dp(12)));
     }
 
     private void resetAll() {
         saveCloud(() -> new JSONObject().put("records/expenses", JSONObject.NULL)
-                .put("receipts", JSONObject.NULL).put("records/inputs", JSONObject.NULL), () -> {
-        refreshSummaries();
+                .put("receipts", JSONObject.NULL).put("records/inputs", JSONObject.NULL).put("records/draft",new JSONObject().put("stage",0).put("series",java.util.UUID.randomUUID().toString())), () -> {
+        refreshRecords();
         resultCard.setVisibility(View.GONE);
         scroll.smoothScrollTo(0, 0);
         Toast.makeText(this, "All entries cleared", Toast.LENGTH_SHORT).show();

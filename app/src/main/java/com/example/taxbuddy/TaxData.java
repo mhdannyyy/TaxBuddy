@@ -31,13 +31,28 @@ public class TaxData {
         }
     }
 
+    static boolean validNumber(String raw, boolean whole) {
+        return raw.isEmpty() || raw.matches(whole ? "[0-9]{1,15}" : "[0-9]{1,15}([.][0-9]{1,2})?");
+    }
+
+    static boolean applies(Context context,String key){
+        CloudAccount account=((CloudActivity)context).cloud;
+        if(!account.group("draft").optBoolean("include_"+key,true))return false;
+        if(key.equals("joint"))return "1".equals(get(context,"marital"));
+        if(key.equals("disSpouse"))return "1".equals(get(context,"marital"))&&"1".equals(get(context,"joint"));
+        if(key.equals("invAmt"))return num(get(context,"invType")).signum()>0;
+        if(key.equals("homePrice")||key.equals("homeInterest")||key.equals("homeAllInterest"))
+            return "1".equals(get(context,"homeEligible"));
+        return true;
+    }
+
     /** Every catalog field as a number (blank = 0). */
     public static Map<String, BigDecimal> toInputs(Context c) {
         Map<String, BigDecimal> map = new HashMap<>();
         for (TaxCatalog.Section s : TaxCatalog.sections())
             for (TaxCatalog.Item i : s.items)
                 for (TaxCatalog.Field f : i.fields)
-                    map.put(f.key, num(get(c, f)));
+                    map.put(f.key, applies(c,f.key)?num(get(c,f)):BigDecimal.ZERO);
         return map;
     }
 }

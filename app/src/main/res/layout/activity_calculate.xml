@@ -74,7 +74,7 @@
                 android:layout_marginTop="20dp"
                 android:background="@drawable/bg_button_green"
                 android:text="CALCULATE TAX"
-                android:textColor="#04210F"
+                android:textColor="@color/tb_on_action"
                 android:textStyle="bold" />
 
             <TextView

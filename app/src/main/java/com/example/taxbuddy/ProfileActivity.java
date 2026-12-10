@@ -26,6 +26,25 @@ public class ProfileActivity extends AccountScreen {
             return;
         }
         setContentView(R.layout.activity_profile);
+        Shell.attach(this,4);
+        android.widget.LinearLayout settings=(android.widget.LinearLayout)((androidx.core.widget.NestedScrollView)findViewById(R.id.accountScroll)).getChildAt(0);
+        settings.addView(Shell.action(this,"Appearance · Light, Dark or System",()->{
+            int[] modes={-1,1,2};
+            int current=TaxBuddyApp.settings(this).getInt("mode",-1);
+            new androidx.appcompat.app.AlertDialog.Builder(this).setTitle("Appearance")
+                    .setSingleChoiceItems(new String[]{"System default","Light","Dark"},current==-1?0:current,(d,i)->{
+                        d.dismiss();TaxBuddyApp.theme(this,modes[i]);
+                    }).show();
+        }));
+        android.widget.CheckBox banners=new android.widget.CheckBox(this);
+        banners.setText("Show calculation success banners");
+        String preference="banners_"+id;
+        banners.setChecked(TaxBuddyApp.settings(this).getBoolean(preference,true));
+        banners.setOnCheckedChangeListener((v,on)->TaxBuddyApp.settings(this).edit().putBoolean(preference,on).apply());
+        settings.addView(banners);
+        settings.addView(Shell.action(this,"Privacy and app details",()->new androidx.appcompat.app.AlertDialog.Builder(this)
+                .setTitle("About TaxBuddy").setMessage("Version 1.0 · YA 2025 resident Form BE. Your signed-in account stores drafts, receipts and saved estimates in Firebase. Manage individual records in History. Account deletion removes your cloud records.")
+                .setPositiveButton("Tax Guide",(d,w)->startActivity(new android.content.Intent(this,GuideActivity.class))).setNegativeButton("Close",null).show()));
         insetForm();
         ViewCompat.setAccessibilityHeading(findViewById(R.id.screenTitle), true);
         nameBox = findViewById(R.id.nameBox);

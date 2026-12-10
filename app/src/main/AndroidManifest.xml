@@ -8,6 +8,7 @@
         android:required="false" />
 
     <application
+        android:name=".TaxBuddyApp"
         android:allowBackup="true"
         android:dataExtractionRules="@xml/data_extraction_rules"
         android:fullBackupContent="@xml/backup_rules"
@@ -36,23 +37,24 @@
         <activity
             android:name=".HomeActivity"
             android:exported="false"
-            android:theme="@style/Theme.MaterialComponents.DayNight.NoActionBar" />
+            android:theme="@style/Theme.TaxBuddy" />
 
         <activity
             android:name=".CalculateActivity"
             android:exported="false"
-            android:theme="@style/Theme.MaterialComponents.NoActionBar" />
+            android:theme="@style/Theme.TaxBuddy" />
         <activity
             android:name=".EntryActivity"
             android:exported="false"
-            android:theme="@style/Theme.MaterialComponents.NoActionBar"
+            android:theme="@style/Theme.TaxBuddy"
             android:windowSoftInputMode="adjustResize" />
         <activity
             android:name=".HistoryActivity"
             android:exported="false"
-            android:theme="@style/Theme.MaterialComponents.NoActionBar"
+            android:theme="@style/Theme.TaxBuddy"
             android:windowSoftInputMode="adjustResize" />
 
+        <activity android:name=".GuideActivity" android:exported="false" />
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.fileprovider"

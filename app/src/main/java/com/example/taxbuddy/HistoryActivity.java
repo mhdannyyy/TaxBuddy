@@ -113,6 +113,7 @@ public class HistoryActivity extends CloudActivity {
 
     @Override protected void showRecords() {
         setContentView(R.layout.activity_history);
+        Shell.attach(this,1);
 
         View root = findViewById(R.id.root);
         ViewCompat.setOnApplyWindowInsetsListener(root, (v, insets) -> {
@@ -123,8 +124,8 @@ public class HistoryActivity extends CloudActivity {
             return insets;
         });
         WindowInsetsControllerCompat controller = new WindowInsetsControllerCompat(getWindow(), root);
-        controller.setAppearanceLightStatusBars(false);
-        controller.setAppearanceLightNavigationBars(false);
+        controller.setAppearanceLightStatusBars(Shell.light(this));
+        controller.setAppearanceLightNavigationBars(Shell.light(this));
 
         buildReliefIndex();
 
@@ -180,6 +181,12 @@ public class HistoryActivity extends CloudActivity {
     @Override
     protected void refreshRecords() {
         refreshList();
+        long requested=getIntent().getLongExtra("recordId",0);
+        if(requested!=0){
+            getIntent().removeExtra("recordId");
+            for(TaxRecord record:TaxRecordStore.listAll(this))if(record.id==requested){showTaxRecordDetailDialog(record);return;}
+            new AlertDialog.Builder(this).setMessage("This calculation has been deleted.").setPositiveButton("OK",null).show();
+        }
     }
 
     // =====================================================================
@@ -799,7 +806,9 @@ public class HistoryActivity extends CloudActivity {
                 }
                 BigDecimal amount;
                 try {
-                    amount = new BigDecimal(etAmount.getText().toString().trim());
+                    String raw = etAmount.getText().toString().trim();
+                    if (!TaxData.validNumber(raw, false)) throw new NumberFormatException();
+                    amount = new BigDecimal(raw);
                     if (amount.signum() <= 0) throw new NumberFormatException();
                 } catch (NumberFormatException ex) {
                     etAmount.setError("Enter an amount above 0");
@@ -1009,6 +1018,20 @@ public class HistoryActivity extends CloudActivity {
                     12, false, R.color.tb_text_secondary, 4);
         }
 
+        JSONObject stored=cloud.group("history").optJSONObject("r"+r.id);
+        JSONObject snapshot=stored==null?null:stored.optJSONObject("inputs");
+        if(snapshot!=null){
+            TextView facts=new TextView(this);
+            StringBuilder lines=new StringBuilder();
+            java.util.Set<String> seen=new java.util.HashSet<>();
+            for(TaxCatalog.Section group:TaxCatalog.sections())for(TaxCatalog.Item item:group.items)for(TaxCatalog.Field field:item.fields){
+                String value=snapshot.optString(field.key,"");
+                if(seen.add(field.key)&&TaxData.num(value).signum()!=0)lines.append(field.label).append(" · ").append(value).append("\n");
+            }
+            facts.setText(lines);facts.setVisibility(View.GONE);
+            body.addView(Shell.action(this,"Inputs used in this estimate",()->facts.setVisibility(facts.getVisibility()==View.VISIBLE?View.GONE:View.VISIBLE)));
+            body.addView(facts);
+        }
         addDetailText(body, "Summary", 14, true, R.color.tb_text_primary, 16);
         addDetailRow(body, "Total income (B6)", r.b6, false);
         if (r.b7.signum() > 0) addDetailRow(body, "Approved investment exemption (B7)", r.b7, false);
@@ -1076,7 +1099,7 @@ public class HistoryActivity extends CloudActivity {
                     return;
                 }
                 TaxRecord renamed = r.withLabel(label);
-                saveCloud(() -> TaxRecordStore.save(renamed), () -> {
+                saveCloud(() -> new JSONObject().put("records/history/r"+r.id+"/label",renamed.label), () -> {
                     refreshList();
                     Toast.makeText(this, "Record renamed", Toast.LENGTH_SHORT).show();
                     dialog.dismiss();

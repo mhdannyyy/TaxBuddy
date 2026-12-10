@@ -108,10 +108,60 @@ final class CloudAccount {
         try { response(conn); } finally { conn.disconnect(); }
     }
 
+    JSONObject readRecord(long id) throws Exception {
+        return new JSONObject(read("/records/history/r"+id));
+    }
+
+    void createRecord(long id, JSONObject record) throws Exception {
+        String path="/records/history/r"+id;
+        HttpURLConnection conn=connect(path,"PUT");
+        try {
+            conn.setRequestProperty("If-Match","null_etag");
+            send(conn,record);
+            if(conn.getResponseCode()==412) return; // The same draft was already submitted.
+            response(conn);
+        } finally { conn.disconnect(); }
+    }
+
     void write(JSONObject patch) throws Exception {
         if (patch.length() == 0) return;
+        // Edits inside an existing History row must never recreate a record after deletion.
+        JSONObject remaining=new JSONObject();
+        Iterator<String> keys=patch.keys();
+        while(keys.hasNext()){
+            String key=keys.next();
+            String[] parts=key.split("/");
+            if(parts.length>=4 && parts[0].equals("records") && parts[1].equals("history")){
+                updateExisting(parts,patch.get(key));
+            }else remaining.put(key,patch.get(key));
+        }
+        if(remaining.length()==0)return;
         HttpURLConnection conn = connect("", "PATCH");
-        try { send(conn, patch); response(conn); } finally { conn.disconnect(); }
+        try { send(conn, remaining); response(conn); } finally { conn.disconnect(); }
+    }
+
+    private void updateExisting(String[] parts,Object value) throws Exception {
+        String path="/records/history/"+parts[2];
+        for(int attempt=0;attempt<3;attempt++){
+            HttpURLConnection get=connect(path,"GET");
+            JSONObject row;
+            String etag;
+            try{
+                get.setRequestProperty("X-Firebase-ETag","true");
+                String json=response(get);
+                if("null".equals(json))throw new IOException("This record has been deleted.");
+                row=new JSONObject(json);etag=get.getHeaderField("ETag");
+            }finally{get.disconnect();}
+            JSONObject parent=row;
+            for(int i=3;i<parts.length-1;i++)parent=child(parent,parts[i]);
+            parent.put(parts[parts.length-1],value);
+            HttpURLConnection put=connect(path,"PUT");
+            try{
+                put.setRequestProperty("If-Match",etag);send(put,row);
+                if(put.getResponseCode()!=412){response(put);return;}
+            }finally{put.disconnect();}
+        }
+        throw new IOException("The record changed. Reopen History and try again.");
     }
 
     void apply(JSONObject patch) throws Exception {

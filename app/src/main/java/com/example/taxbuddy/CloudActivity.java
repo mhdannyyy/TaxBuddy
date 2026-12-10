@@ -71,6 +71,10 @@ abstract class CloudActivity extends AppCompatActivity {
     interface Changes { JSONObject prepare() throws Exception; }
 
     void saveCloud(Changes changes, Runnable saved) {
+        persist(changes,saved,0);
+    }
+
+    void persist(Changes changes,Runnable saved,long newRecordId) {
         if (working || !current()) return;
         working = true;
         ++generation;
@@ -78,7 +82,13 @@ abstract class CloudActivity extends AppCompatActivity {
         IO.execute(() -> {
             try {
                 JSONObject patch = changes.prepare();
-                cloud.write(patch);
+                if(newRecordId==0)cloud.write(patch);
+                else {
+                    String path="records/history/r"+newRecordId;
+                    cloud.createRecord(newRecordId,patch.getJSONObject(path));
+                    // Retrieve the authoritative record on retries, including its label and read status.
+                    patch.put(path,cloud.readRecord(newRecordId));
+                }
                 runOnUiThread(() -> {
                     if (!current()) return;
                     working = false;

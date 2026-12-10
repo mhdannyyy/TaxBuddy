@@ -18,8 +18,9 @@
             android:padding="20dp">
 
             <!-- Logo -->
-            <LinearLayout
-                android:layout_width="wrap_content"
+            <LinearLayout android:id="@+id/dashboardHeader"
+                android:layout_width="match_parent"
+                android:gravity="center_vertical"
                 android:layout_height="wrap_content"
                 android:orientation="horizontal">
 
@@ -110,6 +111,15 @@
                 android:background="@drawable/bg_card"
                 android:padding="8dp">
 
+                <TextView
+                    android:id="@+id/emptyExpenses"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:padding="16dp"
+                    android:text="Your expense breakdown will appear here when you add an expense."
+                    android:textColor="@color/tb_text_secondary"
+                    android:textSize="15sp" />
+
                 <com.example.taxbuddy.DonutChartView
                     android:id="@+id/chartExpenses"
                     android:layout_width="match_parent"
@@ -117,118 +127,6 @@
                     android:contentDescription="Expenses grouped by sector" />
             </FrameLayout>
 
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="20dp"
-                android:text="Choose an action to continue."
-                android:textColor="@color/tb_text_secondary"
-                android:textSize="14sp" />
-
-            <!-- Navigation cards -->
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="10dp"
-                android:orientation="horizontal">
-
-                <LinearLayout
-                    android:id="@+id/cardCalculate"
-                    android:layout_width="0dp"
-                    android:layout_height="130dp"
-                    android:layout_marginEnd="5dp"
-                    android:layout_weight="1"
-                    android:background="@drawable/bg_card_ripple"
-                    android:clickable="true"
-                    android:focusable="true"
-                    android:gravity="center_horizontal"
-                    android:orientation="vertical"
-                    android:padding="12dp">
-
-                    <ImageView
-                        android:layout_width="44dp"
-                        android:layout_height="44dp"
-                        android:background="@drawable/bg_icon_box"
-                        android:importantForAccessibility="no"
-                        android:padding="10dp"
-                        android:src="@drawable/ic_calculator" />
-
-                    <TextView
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="10dp"
-                        android:gravity="center"
-                        android:text="Calculate Tax"
-                        android:textColor="@color/tb_text_primary"
-                        android:textSize="13sp"
-                        android:textStyle="bold" />
-                </LinearLayout>
-
-                <LinearLayout
-                    android:id="@+id/cardHistory"
-                    android:layout_width="0dp"
-                    android:layout_height="130dp"
-                    android:layout_marginStart="5dp"
-                    android:layout_marginEnd="5dp"
-                    android:layout_weight="1"
-                    android:background="@drawable/bg_card_ripple"
-                    android:clickable="true"
-                    android:focusable="true"
-                    android:gravity="center_horizontal"
-                    android:orientation="vertical"
-                    android:padding="12dp">
-
-                    <ImageView
-                        android:layout_width="44dp"
-                        android:layout_height="44dp"
-                        android:background="@drawable/bg_icon_box"
-                        android:importantForAccessibility="no"
-                        android:padding="10dp"
-                        android:src="@drawable/ic_history" />
-
-                    <TextView
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="10dp"
-                        android:gravity="center"
-                        android:text="History"
-                        android:textColor="@color/tb_text_primary"
-                        android:textSize="13sp"
-                        android:textStyle="bold" />
-                </LinearLayout>
-
-                <LinearLayout
-                    android:id="@+id/cardProfile"
-                    android:layout_width="0dp"
-                    android:layout_height="130dp"
-                    android:layout_marginStart="5dp"
-                    android:layout_weight="1"
-                    android:background="@drawable/bg_card_ripple"
-                    android:clickable="true"
-                    android:focusable="true"
-                    android:gravity="center_horizontal"
-                    android:orientation="vertical"
-                    android:padding="12dp">
-
-                    <ImageView
-                        android:layout_width="44dp"
-                        android:layout_height="44dp"
-                        android:background="@drawable/bg_icon_box"
-                        android:importantForAccessibility="no"
-                        android:padding="10dp"
-                        android:src="@drawable/ic_profile" />
-
-                    <TextView
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="10dp"
-                        android:gravity="center"
-                        android:text="Profile"
-                        android:textColor="@color/tb_text_primary"
-                        android:textSize="13sp"
-                        android:textStyle="bold" />
-                </LinearLayout>
             </LinearLayout>
-        </LinearLayout>
     </ScrollView>
 </FrameLayout>
