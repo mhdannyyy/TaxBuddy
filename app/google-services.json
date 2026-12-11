@@ -1,0 +1,30 @@
+{
+  "project_info": {
+    "project_number": "207007496230",
+    "firebase_url": "https://taxbuddy-c3f23-default-rtdb.asia-southeast1.firebasedatabase.app",
+    "project_id": "taxbuddy-c3f23",
+    "storage_bucket": "taxbuddy-c3f23.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:207007496230:android:9ce1be774b61ad23588ee7",
+        "android_client_info": {
+          "package_name": "com.example.taxbuddy"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyAj8ZkrhERCBBk1adhv08HNUX5Sblcdy_Y"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
