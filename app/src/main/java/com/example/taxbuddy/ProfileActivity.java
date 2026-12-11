@@ -1,20 +1,39 @@
 package com.example.taxbuddy;
 
+import android.Manifest;
+import android.app.DatePickerDialog;
+import android.app.TimePickerDialog;
+import android.content.Intent;
+import android.content.pm.PackageManager;
+import android.os.Build;
 import android.os.Bundle;
+import android.view.View;
 import android.view.inputmethod.EditorInfo;
 import android.widget.EditText;
 import android.widget.TextView;
 
 import androidx.core.view.ViewCompat;
 
+import androidx.activity.result.ActivityResultLauncher;
+import androidx.activity.result.contract.ActivityResultContracts;
+
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
+import com.google.android.material.snackbar.Snackbar;
 import com.google.android.material.textfield.TextInputLayout;
+
+import java.text.SimpleDateFormat;
+import java.util.Calendar;
+import java.util.Date;
+import java.util.Locale;
 
 public class ProfileActivity extends AccountScreen {
     private String id;
     private TextInputLayout nameBox;
     private EditText name;
     private com.google.firebase.auth.FirebaseUser profile;
+    private TextView reminderInfo;
+    private View removeReminder;
+    private ActivityResultLauncher<String> notificationPermission;
 
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
@@ -65,6 +84,22 @@ public class ProfileActivity extends AccountScreen {
         findViewById(R.id.changePassword).setOnClickListener(v -> showSecurityDialog(false));
         findViewById(R.id.deleteAccount).setOnClickListener(v -> showSecurityDialog(true));
         findViewById(R.id.signOut).setOnClickListener(v -> showSignOutDialog());
+
+        // Tax payment reminder + Form BE deadline
+        reminderInfo = findViewById(R.id.reminderInfo);
+        removeReminder = findViewById(R.id.removeReminder);
+        notificationPermission = registerForActivityResult(
+                new ActivityResultContracts.RequestPermission(), granted -> {
+                    if (!granted) snack("Notifications are off. Turn them on in Settings to get your payment reminder.");
+                });
+        findViewById(R.id.setReminder).setOnClickListener(v -> pickPaymentDate());
+        removeReminder.setOnClickListener(v -> {
+            PaymentReminder.clear(this, id);
+            showReminder();
+            snack("Reminder removed");
+        });
+        showReminder();
+        bindDeadline();
     }
 
     private void showSignOutDialog() {
@@ -106,7 +141,87 @@ public class ProfileActivity extends AccountScreen {
             SecurityDialog.create(delete).show(getSupportFragmentManager(), "security");
     }
 
+    private void showReminder() {
+        long due = PaymentReminder.get(this, id);
+        ((TextView) findViewById(R.id.setReminder)).setText(due == 0L ? "Set payment date and time" : "Change date and time");
+        if (due == 0L) {
+            reminderInfo.setText("No payment date set. Pick the day and time you plan to pay your tax and we will remind you.");
+            removeReminder.setVisibility(View.GONE);
+            return;
+        }
+        boolean is24 = android.text.format.DateFormat.is24HourFormat(this);
+        String pattern = is24 ? "d MMM yyyy, HH:mm" : "d MMM yyyy, h:mm a";
+        String when = new SimpleDateFormat(pattern, Locale.getDefault()).format(new Date(due));
+        int days = PaymentReminder.daysUntil(due);
+        String left = days <= 0 ? "today" : days == 1 ? "tomorrow" : "in " + days + " days";
+        reminderInfo.setText("Payment reminder: " + when + " (" + left + "). We will notify you then.");
+        removeReminder.setVisibility(View.VISIBLE);
+    }
+
+    private void pickPaymentDate() {
+        Calendar cal = Calendar.getInstance();
+        long existing = PaymentReminder.get(this, id);
+        boolean hasExisting = existing != 0L && existing > System.currentTimeMillis();
+        if (hasExisting) cal.setTimeInMillis(existing);
+        // Default time in the clock dialog: the saved time, or 9:00 AM
+        final int defHour = hasExisting ? cal.get(Calendar.HOUR_OF_DAY) : 9;
+        final int defMinute = hasExisting ? cal.get(Calendar.MINUTE) : 0;
+
+        DatePickerDialog picker = new DatePickerDialog(this,
+                (view, year, month, day) -> pickPaymentTime(year, month, day, defHour, defMinute),
+                cal.get(Calendar.YEAR), cal.get(Calendar.MONTH), cal.get(Calendar.DAY_OF_MONTH));
+        picker.getDatePicker().setMinDate(System.currentTimeMillis() - 1000); // today or later
+        picker.show();
+    }
+
+    private void pickPaymentTime(int year, int month, int day, int hour, int minute) {
+        TimePickerDialog clock = new TimePickerDialog(this, (view, pickedHour, pickedMinute) -> {
+            if (!PaymentReminder.set(this, id, year, month, day, pickedHour, pickedMinute)) {
+                snack("That time has already passed. Please pick a time in the future.");
+                return;
+            }
+            showReminder();
+            snack("Payment reminder saved");
+            askNotificationPermission();
+        }, hour, minute, android.text.format.DateFormat.is24HourFormat(this));
+        clock.show();
+    }
+
+    // ---------- official Form BE deadline ----------
+
+    private void bindDeadline() {
+        long due = TaxDeadline.nextEfilingDue();
+        String date = new SimpleDateFormat("d MMM yyyy", Locale.getDefault()).format(new Date(due));
+        int days = PaymentReminder.daysUntil(due);
+        int on = 0;
+        for (int slot = PaymentReminder.SLOT_14_DAYS; slot <= PaymentReminder.SLOT_CUSTOM_DEADLINE; slot++) {
+            if (PaymentReminder.isDeadlineOn(this, id, slot)) on++;
+        }
+        String summary = "Next: " + date + " (in " + days + " days)";
+        if (on > 0) summary += " \u00b7 " + on + (on == 1 ? " reminder on" : " reminders on");
+        ((TextView) findViewById(R.id.deadlineSummary)).setText(summary);
+        findViewById(R.id.cardDeadline).setOnClickListener(
+                v -> startActivity(new Intent(this, DeadlineActivity.class)));
+    }
+
+    @Override protected void onResume() {
+        super.onResume();
+        if (profile != null) bindDeadline(); // refresh after coming back from the deadline page
+    }
+
+    private void askNotificationPermission() {
+        if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(
+                Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+            notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS);
+        }
+    }
+
+    private void snack(String text) {
+        Snackbar.make(findViewById(R.id.accountRoot), text, Snackbar.LENGTH_LONG).show();
+    }
+
     void leave(boolean deleted) {
+        if (deleted) PaymentReminder.clearAll(this, id);
         accounts.signOut();
         goToLogin(this, deleted ? R.string.delete_done : R.string.sign_out_done);
     }
