@@ -60,7 +60,7 @@ public class ReceiptHelper {
                     Pattern.CASE_INSENSITIVE);
 
     public static File receiptsDir(Context c) {
-        File dir = new File(c.getFilesDir(), "receipts");
+        File dir = new File(c.getCacheDir(), "receipts");
         if (!dir.exists()) dir.mkdirs();
         return dir;
     }
@@ -84,13 +84,18 @@ public class ReceiptHelper {
         return new File(path).getName();
     }
 
+    static void deleteStaged(Context c, String path) {
+        if (path != null && new File(c.getCacheDir(), "receipts").equals(new File(path).getParentFile()))
+            deleteQuietly(path);
+    }
+
     public static void deleteQuietly(String path) {
         if (path == null || path.isEmpty()) return;
         File f = new File(path);
         if (f.exists()) f.delete();
     }
 
-    /** Copies a picked image or PDF Uri into app-private storage so access never expires. */
+    /** Stage the selected image or PDF while the expense editor is open. */
     public static String copyUriToReceipts(Context c, Uri uri) throws IOException {
         String mime = c.getContentResolver().getType(uri);
         String name = queryFileName(c, uri);
@@ -113,7 +118,7 @@ public class ReceiptHelper {
         return out.getAbsolutePath();
     }
 
-    /** Moves a captured camera temp file into permanent receipts storage. */
+    /** Stage a capture for OCR and upload. */
     public static String moveCameraFileToReceipts(Context c, File tempFile) throws IOException {
         File out = new File(receiptsDir(c), "receipt_" + System.currentTimeMillis() + ".jpg");
         if (tempFile.renameTo(out)) {
@@ -375,6 +380,25 @@ public class ReceiptHelper {
 
     public static void showPreviewDialog(AppCompatActivity activity, String receiptPath) {
         if (receiptPath == null || receiptPath.isEmpty()) return;
+        if (receiptPath.startsWith("cloud/")) {
+            CloudAccount account = ((CloudActivity)activity).cloud;
+            IO.execute(() -> {
+                try {
+                    File temp = account.preview(activity, receiptPath);
+                    MAIN.post(() -> {
+                        try {
+                            if (!activity.isDestroyed() && !activity.isFinishing()
+                                    && account.uid.equals(AccountStore.get(activity).session()))
+                                showPreviewDialog(activity, temp.getAbsolutePath());
+                        } finally { temp.delete(); }
+                    });
+                } catch (Exception e) {
+                    MAIN.post(() -> android.widget.Toast.makeText(activity,
+                            "Could not download receipt. Check your connection.", android.widget.Toast.LENGTH_LONG).show());
+                }
+            });
+            return;
+        }
         float d = activity.getResources().getDisplayMetrics().density;
 
         ScrollView sv = new ScrollView(activity);

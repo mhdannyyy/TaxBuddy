@@ -15,7 +15,7 @@
         <item name="android:statusBarColor">@color/coin_canvas</item>
         <item name="android:navigationBarColor">@color/coin_canvas</item>
     </style>
-    <style name="Theme.TaxBuddy.Profile" parent="Theme.MaterialComponents.NoActionBar">
+    <style name="Theme.TaxBuddy.Profile" parent="Theme.TaxBuddy">
         <item name="colorPrimary">@color/tb_green</item>
         <item name="colorSecondary">@color/tb_green</item>
         <item name="colorOnPrimary">@color/tb_bg_bottom</item>

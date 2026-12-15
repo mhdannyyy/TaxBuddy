@@ -20,7 +20,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 
-public class HomeActivity extends AppCompatActivity {
+public class HomeActivity extends CloudActivity {
 
     // Chart sectors and the calculator fields that feed each one
     private static final String[] SECTOR_NAMES = {
@@ -40,27 +40,70 @@ public class HomeActivity extends AppCompatActivity {
     private static final String[] INCOME_KEYS = {"b1", "b2", "b3", "b4", "b5"};
 
     private AccountStore accounts;
-    private long accountId;
+    private String accountId;
     private TextView tvIncomeValue;
     private DonutChartView chartExpenses;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+    }
+
+    private android.widget.Button bell, latest, resume, newDraft;
+    @Override protected void showRecords() {
 
         // Profile/login: only a signed-in account may see the homepage
         accounts = AccountStore.get(this);
         accountId = accounts.session();
-        if (accountId == AccountStore.NO_ACCOUNT) {
+        if (accountId == null) {
             AccountScreen.goToLogin(this, 0);
             return;
         }
         setContentView(R.layout.activity_home);
+        Shell.attach(this,0);
 
         View root = findViewById(R.id.root);
         tvIncomeValue = findViewById(R.id.tvIncomeValue);
         chartExpenses = findViewById(R.id.chartExpenses);
 
+        android.view.View income = findViewById(R.id.cardIncome);
+        android.widget.LinearLayout body=(android.widget.LinearLayout)income.getParent();
+        int pos=body.indexOfChild(income);
+        String display=com.google.firebase.auth.FirebaseAuth.getInstance().getCurrentUser().getDisplayName();
+        android.widget.TextView welcome=new android.widget.TextView(this);
+        welcome.setText((display==null?"Welcome":"Welcome, "+display)+" · YA 2025");welcome.setTextSize(20);
+        body.addView(welcome,pos++);
+        bell=Shell.action(this,"Notifications",()->Inbox.show(this,bell,this::refreshRecords));
+        bell.setCompoundDrawablesWithIntrinsicBounds(R.drawable.ic_bell_nav,0,0,0);
+        android.widget.LinearLayout header=findViewById(R.id.dashboardHeader);
+        android.widget.Space spacer=new android.widget.Space(this);
+        header.addView(spacer,new android.widget.LinearLayout.LayoutParams(0,1,1));
+        header.addView(bell);
+        bell.setBackground(Shell.surface(this,R.color.tb_card,18));
+        bell.setMinWidth(Shell.dp(this,48));
+        bell.setMinimumWidth(Shell.dp(this,48));
+        bell.setTextColor(getColor(R.color.tb_text_primary));
+        resume=Shell.action(this,"Start tax calculation",()->startActivity(new Intent(this,CalculateActivity.class)));
+        resume.setBackground(Shell.surface(this,R.color.tb_action,16));
+        resume.setTextColor(getColor(R.color.tb_on_action));
+        body.addView(resume,pos++);
+        newDraft=Shell.action(this,"Start a new draft",()->{
+            Runnable start=()->saveCloud(()->new org.json.JSONObject().put("records/draft",new org.json.JSONObject().put("series",java.util.UUID.randomUUID().toString()).put("stage",0))
+                    .put("records/inputs",org.json.JSONObject.NULL).put("records/expenses",org.json.JSONObject.NULL).put("receipts",org.json.JSONObject.NULL),
+                    ()->startActivity(new Intent(this,CalculateActivity.class)));
+            new androidx.appcompat.app.AlertDialog.Builder(this).setTitle("Start a new draft?")
+                    .setMessage("Clear current inputs, expense entries and their receipts? Completed estimates stay in History.")
+                    .setNegativeButton("Cancel",null).setPositiveButton("Start new draft",(d,w)->start.run()).show();
+        });body.addView(newDraft,pos++);
+        latest=Shell.action(this,"No completed estimate yet",()->{
+            java.util.List<TaxRecord> rows=TaxRecordStore.listAll(this);
+            if(!rows.isEmpty())Inbox.openRecord(this,rows.get(0).id);
+        });
+        latest.setBackground(Shell.surface(this,R.color.tb_card,16));
+        latest.setTextColor(getColor(R.color.tb_text_secondary));
+        android.widget.LinearLayout.LayoutParams latestParams=new android.widget.LinearLayout.LayoutParams(-1,-2);
+        latestParams.topMargin=Shell.dp(this,8);
+        body.addView(latest,pos,latestParams);
         // Keep content out from under the status bar / navigation bar
         ViewCompat.setOnApplyWindowInsetsListener(root, (v, insets) -> {
             Insets bars = insets.getInsets(
@@ -71,8 +114,8 @@ public class HomeActivity extends AppCompatActivity {
 
         // Dark background -> light status/navigation bar icons
         WindowInsetsControllerCompat controller = new WindowInsetsControllerCompat(getWindow(), root);
-        controller.setAppearanceLightStatusBars(false);
-        controller.setAppearanceLightNavigationBars(false);
+        controller.setAppearanceLightStatusBars(Shell.light(this));
+        controller.setAppearanceLightNavigationBars(Shell.light(this));
 
         // Tapping the income card opens the Employment income entry page
         findViewById(R.id.cardIncome).setOnClickListener(v -> {
@@ -81,19 +124,24 @@ public class HomeActivity extends AppCompatActivity {
             startActivity(i);
         });
 
-        findViewById(R.id.cardCalculate).setOnClickListener(v ->
-                startActivity(new Intent(this, CalculateActivity.class)));
-        findViewById(R.id.cardHistory).setOnClickListener(v ->
-                startActivity(new Intent(this, HistoryActivity.class)));
-        findViewById(R.id.cardProfile).setOnClickListener(v ->
-                startActivity(new Intent(this, ProfileActivity.class)));
+
     }
 
     @Override
-    protected void onResume() {
-        super.onResume();
+    protected void refreshRecords() {
         if (isFinishing()) return;
         // Refresh every time we come back from the calculator or the profile page
+        int unread=Inbox.unread(this);
+        bell.setText(unread==0?"":String.valueOf(unread));
+        bell.setContentDescription("Notifications · "+unread+" unread");
+        newDraft.setVisibility(cloud.group("inputs").length()+cloud.group("expenses").length()>0?View.VISIBLE:View.GONE);
+        resume.setText(cloud.group("inputs").length()+cloud.group("expenses").length()>0?"Resume tax calculation":"Start tax calculation");
+        java.util.List<TaxRecord> rows=TaxRecordStore.listAll(this);
+        latest.setEnabled(!rows.isEmpty());
+        if(!rows.isEmpty()){
+            TaxRecord r=rows.get(0);
+            latest.setText("Latest estimate · "+money(r.b28.abs())+(r.b28.signum()<0?" paid in excess":" outstanding"));
+        }else latest.setText("No completed estimate yet");
         loadIncome();
         loadExpenseChart();
     }
@@ -103,15 +151,7 @@ public class HomeActivity extends AppCompatActivity {
     private void loadIncome() {
         BigDecimal total = BigDecimal.ZERO;
         for (String key : INCOME_KEYS) {
-            total = total.add(TaxData.num(TaxData.get(this, key)));
-        }
-
-        // Nothing entered in the calculator yet: fall back to the income saved on the account
-        if (total.signum() == 0) {
-            AccountStore.Profile profile = accounts.profile(accountId);
-            if (profile != null && profile.income != null) {
-                total = TaxData.num(profile.income);
-            }
+            if(cloud.group("draft").optBoolean("include_"+key,true))total = total.add(TaxData.num(TaxData.get(this, key)));
         }
 
         if (total.signum() == 0) {
@@ -139,12 +179,14 @@ public class HomeActivity extends AppCompatActivity {
             }
         }
 
+        chartExpenses.setVisibility(data.isEmpty()?View.GONE:View.VISIBLE);
+        findViewById(R.id.emptyExpenses).setVisibility(data.isEmpty()?View.VISIBLE:View.GONE);
         if (data.isEmpty()) {
             chartExpenses.setCenterText("", "");
         } else {
             chartExpenses.setCenterText("Total expenses", money(sum));
         }
-        chartExpenses.setData(data, true);
+        chartExpenses.setData(data, Shell.motion(this));
     }
 
     // ---------- Helpers ----------

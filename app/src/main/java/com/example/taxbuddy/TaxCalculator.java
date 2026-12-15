@@ -64,7 +64,7 @@ public class TaxCalculator {
             r.outsideBe = true;
             return r;
         }
-        boolean joint = v("joint").signum() > 0; // joint assessment, spouse has no income
+        boolean joint = v("marital").compareTo(BigDecimal.ONE)==0 && v("joint").compareTo(BigDecimal.ONE)==0; // joint assessment, spouse has no income
 
         // Stage 1: chargeable income (B1-B14)
         BigDecimal b2 = v("b2").subtract(n(100000)).max(ZERO); // RM100,000 dividend exclusion
@@ -121,6 +121,8 @@ public class TaxCalculator {
 
         line(r, "G1 Individual", g1);
         line(r, "G2 Parents / grandparents", g2);
+        line(r, "G3 Supporting equipment", cap(v("g3"),6000));
+        line(r, "G4 Disabled individual", v("g4").signum()>0?n(7000):ZERO);
         line(r, "G5 Education", g5);
         line(r, "G6-G8 Medical", medical);
         line(r, "G9 Lifestyle", g9);
@@ -137,6 +139,14 @@ public class TaxCalculator {
         line(r, "G20 SOCSO & EIS", g20);
         line(r, "G21 EV charging / composting", g21);
 
+        if(v("homeEligible").signum()>0){
+            BigDecimal price=v("homePrice"), own=v("homeInterest"), all=v("homeAllInterest");
+            if(price.signum()<=0 || all.signum()<=0 || all.compareTo(own)<0)
+                throw new IllegalArgumentException("Complete G22 with the property price and valid total eligible interest including your share.");
+            long ceiling=price.compareTo(n(500000))<=0?7000:price.compareTo(n(750000))<=0?5000:0;
+            BigDecimal allowed=all.compareTo(n(ceiling))<=0?own:n(ceiling).multiply(own).divide(all,java.math.MathContext.DECIMAL128);
+            line(r,"G22 First home interest",allowed);
+        }
         BigDecimal g23 = ZERO;
         for (BigDecimal val : r.reliefs.values()) g23 = g23.add(val);
         BigDecimal b14 = b10.subtract(g23).max(ZERO);

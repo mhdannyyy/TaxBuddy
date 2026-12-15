@@ -4,6 +4,7 @@ import android.app.DatePickerDialog;
 import android.content.res.ColorStateList;
 import android.graphics.Typeface;
 import android.os.Bundle;
+import org.json.JSONObject;
 import android.text.InputType;
 import android.view.Gravity;
 import android.view.View;
@@ -39,7 +40,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 
-public class EntryActivity extends AppCompatActivity {
+public class EntryActivity extends CloudActivity {
 
     public static final String EXTRA_ITEM = "item_id";
 
@@ -67,6 +68,9 @@ public class EntryActivity extends AppCompatActivity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         receiptPicker = new ReceiptPicker(this);
+    }
+
+    @Override protected void showRecords() {
 
 
         item = TaxCatalog.findItem(getIntent().getStringExtra(EXTRA_ITEM));
@@ -85,8 +89,8 @@ public class EntryActivity extends AppCompatActivity {
             return insets;
         });
         WindowInsetsControllerCompat controller = new WindowInsetsControllerCompat(getWindow(), root);
-        controller.setAppearanceLightStatusBars(false);
-        controller.setAppearanceLightNavigationBars(false);
+        controller.setAppearanceLightStatusBars(Shell.light(this));
+        controller.setAppearanceLightNavigationBars(Shell.light(this));
 
         ((TextView) findViewById(R.id.tvTitle)).setText(item.title);
         TextView tvNote = findViewById(R.id.tvNote);
@@ -96,14 +100,40 @@ public class EntryActivity extends AppCompatActivity {
         fieldsLayout = findViewById(R.id.fields);
         boolean hasExpenses = false;
         for (TaxCatalog.Field f : item.fields) {
+            if(f.key.equals("disSpouse") && (!"1".equals(TaxData.get(this,"joint")) || !"1".equals(TaxData.get(this,"marital"))))continue;
             addField(f);
             if (f.type == TaxCatalog.EXPENSE) hasExpenses = true;
         }
 
+        draftStatus=new TextView(this);
+        draftStatus.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+        fieldsLayout.addView(draftStatus);
+        for(Map.Entry<String,EditText> field:edits.entrySet())field.getValue().addTextChangedListener(new android.text.TextWatcher(){
+            public void beforeTextChanged(CharSequence text,int start,int count,int after){}
+            public void onTextChanged(CharSequence text,int start,int before,int count){changed(field.getKey());}
+            public void afterTextChanged(android.text.Editable text){}
+        });
+        Runnable updateBranches=()->{
+            if(groups.containsKey("invType")){
+                RadioGroup types=groups.get("invType");
+                boolean enabled=types.getCheckedRadioButtonId()!=types.getChildAt(0).getId();
+                showAmount("invAmt",enabled);
+            }
+            if(switches.containsKey("homeEligible")){
+                boolean enabled=switches.get("homeEligible").isChecked();
+                for(String key:new String[]{"homePrice","homeInterest","homeAllInterest"})showAmount(key,enabled);
+            }
+        };
+        updateBranches.run();
+        for(Map.Entry<String,RadioGroup> group:groups.entrySet())group.getValue().setOnCheckedChangeListener((g,id)->{updateBranches.run();changed(group.getKey());});
+        for(Map.Entry<String,SwitchCompat> toggle:switches.entrySet())toggle.getValue().setOnCheckedChangeListener((v,on)->{updateBranches.run();changed(toggle.getKey());});
         TextView btnSave = findViewById(R.id.btnSave);
         if (hasExpenses) btnSave.setText("DONE"); // expenses save as you add them
 
-        findViewById(R.id.btnBack).setOnClickListener(v -> finish());
+        findViewById(R.id.btnBack).setOnClickListener(v -> save());
+        getOnBackPressedDispatcher().addCallback(this,new androidx.activity.OnBackPressedCallback(true){
+            @Override public void handleOnBackPressed(){save();}
+        });
         btnSave.setOnClickListener(v -> save());
         findViewById(R.id.tvClear).setOnClickListener(v -> confirmClear());
     }
@@ -112,8 +142,17 @@ public class EntryActivity extends AppCompatActivity {
     //  FIELDS
     // =====================================================================
 
+    private void showAmount(String key, boolean visible){
+        EditText field=edits.get(key);
+        if(field==null)return;
+        int visibility=visible?View.VISIBLE:View.GONE;
+        field.setVisibility(visibility);
+        int index=fieldsLayout.indexOfChild(field);
+        if(index>0)fieldsLayout.getChildAt(index-1).setVisibility(visibility);
+    }
+
     private void addField(TaxCatalog.Field f) {
-        String saved = TaxData.get(this, f.key);
+        String saved = TaxData.get(this, f);
 
         if (f.type == TaxCatalog.TOGGLE) {
             SwitchCompat sc = new SwitchCompat(this);
@@ -159,6 +198,7 @@ public class EntryActivity extends AppCompatActivity {
             EditText et = makeEdit(isCount ? "0" : "0.00", isCount
                     ? InputType.TYPE_CLASS_NUMBER
                     : InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_FLAG_DECIMAL);
+            if (f.key.equals("kidsU18") || f.key.equals("kidsHigh")) et.setHint("Number of children");
             et.setText(saved);
             fieldsLayout.addView(et, new LinearLayout.LayoutParams(MATCH, dp(50)));
             edits.put(f.key, et);
@@ -315,8 +355,13 @@ public class EntryActivity extends AppCompatActivity {
                     .setTitle("Delete expense?")
                     .setMessage(e.name + " (" + money(e.amount) + ")")
                     .setPositiveButton("Delete", (dlg, w) -> {
-                        ExpenseStore.delete(this, e);
-                        refreshBlock(block);
+                        saveCloud(() -> {
+                        JSONObject patch = new JSONObject();
+                        ExpenseStore.remove(patch, e);
+                        return patch;
+                    }, () -> {
+                            refreshBlock(block);
+                    });
                     })
                     .setNegativeButton("Cancel", null)
                     .create();
@@ -424,6 +469,7 @@ public class EntryActivity extends AppCompatActivity {
         updateReceiptUi.run();
 
         ReceiptPicker.Callback onPicked = savedPath -> {
+            ReceiptHelper.deleteStaged(this, receiptPath[0]);
             receiptPath[0] = savedPath;
             actionRow.setVisibility(View.VISIBLE);
             tvOcrStatus.setText("Scanning receipt price with OCR...");
@@ -447,6 +493,7 @@ public class EntryActivity extends AppCompatActivity {
         btnFile.setOnClickListener(v -> receiptPicker.pickImageOrPdf(onPicked));
         tvViewReceipt.setOnClickListener(v -> ReceiptHelper.showPreviewDialog(this, receiptPath[0]));
         tvRemoveReceipt.setOnClickListener(v -> {
+            ReceiptHelper.deleteStaged(this, receiptPath[0]);
             receiptPath[0] = "";
             updateReceiptUi.run();
         });
@@ -484,6 +531,8 @@ public class EntryActivity extends AppCompatActivity {
                 .setNegativeButton("Cancel", null)
                 .create();
 
+        dialog.setOnDismissListener(ignored -> ReceiptHelper.deleteStaged(this, receiptPath[0]));
+        final long expenseId = existing == null ? CloudAccount.newId() : existing.id;
         dialog.setOnShowListener(d -> {
             dialog.getButton(AlertDialog.BUTTON_POSITIVE).setTextColor(color(R.color.tb_green));
             dialog.getButton(AlertDialog.BUTTON_NEGATIVE).setTextColor(color(R.color.tb_text_secondary));
@@ -496,17 +545,21 @@ public class EntryActivity extends AppCompatActivity {
                 }
                 BigDecimal amount;
                 try {
-                    amount = new BigDecimal(etAmount.getText().toString().trim());
+                    String raw = etAmount.getText().toString().trim();
+                    if (!TaxData.validNumber(raw, false)) throw new NumberFormatException();
+                    amount = new BigDecimal(raw);
                     if (amount.signum() <= 0) throw new NumberFormatException();
                 } catch (NumberFormatException ex) {
                     etAmount.setError("Enter an amount above 0");
                     return;
                 }
-                long id = existing != null ? existing.id : System.currentTimeMillis();
-                ExpenseStore.save(this, new Expense(id, block.field.key, name,
-                        amount.setScale(2, RoundingMode.HALF_UP), date[0], receiptPath[0]));
-                refreshBlock(block);
-                dialog.dismiss();
+                long id = expenseId;
+                Expense expense = new Expense(id, block.field.key, name,
+                        amount.setScale(2, RoundingMode.HALF_UP), date[0], receiptPath[0]);
+                saveCloud(() -> ExpenseStore.save(this, expense), () -> {
+                    refreshBlock(block);
+                    dialog.dismiss();
+                });
             });
         });
         dialog.show();
@@ -542,24 +595,47 @@ public class EntryActivity extends AppCompatActivity {
     //  SAVE / CLEAR
     // =====================================================================
 
-    private void save() {
-        Map<String, String> pending = new HashMap<>();
+    private final android.os.Handler draftHandler=new android.os.Handler(android.os.Looper.getMainLooper());
+    private final Runnable autoSave=()->writeDraft(false);
+    private TextView draftStatus;
+    private long revision;
+    private boolean dirty;
 
+    private final Map<String,Long> editedFields=new HashMap<>();
+
+    private void changed(String key){
+        editedFields.put(key,revision+1);
+        dirty=true;
+        revision++;
+        draftStatus.setText("Editing…");
+        draftHandler.removeCallbacks(autoSave);
+        draftHandler.postDelayed(autoSave,750);
+    }
+
+    @Override protected void onPause(){
+        draftHandler.removeCallbacks(autoSave);
+        if(dirty && !isFinishing())writeDraft(false);
+        super.onPause();
+    }
+
+    private void save(){writeDraft(true);}
+
+    private void writeDraft(boolean leave) {
+        draftHandler.removeCallbacks(autoSave);
+        Map<String, String> pending = new HashMap<>();
         for (TaxCatalog.Field f : item.fields) {
             if (f.type == TaxCatalog.EXPENSE) {
                 continue; // already saved as expenses were added
             } else if (f.type == TaxCatalog.AMOUNT || f.type == TaxCatalog.COUNT) {
                 EditText et = edits.get(f.key);
+                if(et.getVisibility()!=View.VISIBLE)continue;
                 String s = et.getText().toString().trim();
-                if (!s.isEmpty()) {
-                    try {
-                        BigDecimal x = new BigDecimal(s);
-                        if (x.signum() < 0) throw new NumberFormatException();
-                    } catch (NumberFormatException e) {
-                        et.setError("Enter a valid number");
-                        et.requestFocus();
-                        return;
-                    }
+                boolean whole = f.type == TaxCatalog.COUNT;
+                if (!TaxData.validNumber(s, whole)) {
+                    et.setError(whole ? "Enter a whole number of up to 15 digits."
+                            : "Use up to 15 digits before the decimal point and up to two after it.");
+                    et.requestFocus();
+                    return;
                 }
                 pending.put(f.key, s);
             } else if (f.type == TaxCatalog.CHOICE) {
@@ -570,15 +646,34 @@ public class EntryActivity extends AppCompatActivity {
                 }
                 pending.put(f.key, String.valueOf(idx));
             } else {
-                pending.put(f.key, switches.get(f.key).isChecked() ? "1" : "");
+                if(switches.containsKey(f.key))pending.put(f.key, switches.get(f.key).isChecked() ? "1" : "");
             }
         }
 
-        for (Map.Entry<String, String> e : pending.entrySet()) {
-            TaxData.put(this, e.getKey(), e.getValue());
-        }
-        Toast.makeText(this, "Saved", Toast.LENGTH_SHORT).show();
-        finish();
+        JSONObject patch=new JSONObject();
+        try{
+            for(Map.Entry<String,String> e:pending.entrySet()){
+                if(editedFields.containsKey(e.getKey()))
+                    patch.put("records/inputs/"+e.getKey(),e.getValue().isEmpty()?JSONObject.NULL:e.getValue());
+            }
+        }catch(org.json.JSONException invalid){return;}
+        final long version=revision;
+        dirty=false;
+        if(leave){if(patch.length()==0)finish();else saveCloud(()->patch,this::finish);return;}
+        draftStatus.setText("Saving draft…");
+        IO.execute(()->{
+            try{
+                cloud.write(patch);
+                runOnUiThread(()->{
+                    if(isDestroyed() || isFinishing())return;
+                    try{cloud.apply(patch);}catch(Exception invalid){return;}
+                    editedFields.entrySet().removeIf(entry->entry.getValue()<=version);
+                    if(version==revision)draftStatus.setText("Draft saved");
+                });
+            }catch(Exception offline){runOnUiThread(()->{
+                if(!isDestroyed() && version==revision){dirty=true;draftStatus.setText("Draft could not be saved. Check your connection and tap Save.");}
+            });}
+        });
     }
 
     private void confirmClear() {
@@ -597,11 +692,16 @@ public class EntryActivity extends AppCompatActivity {
     }
 
     private void clearItem() {
-        for (TaxCatalog.Field f : item.fields) {
-            if (f.type == TaxCatalog.EXPENSE) ExpenseStore.clearField(this, f.key);
-            else TaxData.put(this, f.key, "");
-        }
-        finish();
+        draftHandler.removeCallbacks(autoSave);dirty=false;revision++;
+        saveCloud(() -> {
+            JSONObject patch = new JSONObject();
+            for (TaxCatalog.Field f : item.fields) {
+                patch.put("records/inputs/" + f.key, JSONObject.NULL);
+                if (f.type == TaxCatalog.EXPENSE)
+                    for (Expense expense : ExpenseStore.list(this, f.key)) ExpenseStore.remove(patch, expense);
+            }
+            return patch;
+        }, this::finish);
     }
 
     // =====================================================================

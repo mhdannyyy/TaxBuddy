@@ -1,0 +1,13 @@
+<resources>
+    <color name="tb_bg_top">#111813</color>
+    <color name="tb_bg_bottom">#111813</color>
+    <color name="tb_card">#1D2921</color>
+    <color name="tb_card_stroke">#405749</color>
+    <color name="tb_text_primary">#F0FDF4</color>
+    <color name="tb_text_secondary">#AABEB0</color>
+    <color name="tb_green">#68DF92</color>
+    <color name="tb_green_dark">#193C25</color>
+    <color name="tb_amber">#FFD184</color>
+    <color name="tb_action">#19703C</color>
+    <color name="tb_on_action">#FFFFFF</color>
+</resources>

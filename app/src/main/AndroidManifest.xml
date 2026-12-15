@@ -3,11 +3,14 @@
     xmlns:tools="http://schemas.android.com/tools">
 
     <uses-permission android:name="android.permission.CAMERA" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-feature
         android:name="android.hardware.camera"
         android:required="false" />
 
     <application
+        android:name=".TaxBuddyApp"
         android:allowBackup="true"
         android:dataExtractionRules="@xml/data_extraction_rules"
         android:fullBackupContent="@xml/backup_rules"
@@ -34,24 +37,37 @@
             android:windowSoftInputMode="adjustResize"
             android:theme="@style/Theme.TaxBuddy.Profile" />
         <activity
+            android:name=".DeadlineActivity"
+            android:exported="false"
+            android:theme="@style/Theme.TaxBuddy.Profile" />
+        <activity
             android:name=".HomeActivity"
             android:exported="false"
-            android:theme="@style/Theme.MaterialComponents.DayNight.NoActionBar" />
+            android:theme="@style/Theme.TaxBuddy" />
 
         <activity
             android:name=".CalculateActivity"
             android:exported="false"
-            android:theme="@style/Theme.MaterialComponents.NoActionBar" />
+            android:theme="@style/Theme.TaxBuddy" />
         <activity
             android:name=".EntryActivity"
             android:exported="false"
-            android:theme="@style/Theme.MaterialComponents.NoActionBar"
+            android:theme="@style/Theme.TaxBuddy"
             android:windowSoftInputMode="adjustResize" />
         <activity
             android:name=".HistoryActivity"
             android:exported="false"
-            android:theme="@style/Theme.MaterialComponents.NoActionBar"
+            android:theme="@style/Theme.TaxBuddy"
             android:windowSoftInputMode="adjustResize" />
+
+        <activity android:name=".GuideActivity" android:exported="false" />
+        <receiver
+            android:name=".ReminderReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+            </intent-filter>
+        </receiver>
 
         <provider
             android:name="androidx.core.content.FileProvider"

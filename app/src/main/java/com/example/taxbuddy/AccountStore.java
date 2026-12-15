@@ -1,158 +1,81 @@
 package com.example.taxbuddy;
 
-import android.content.ContentValues;
 import android.content.Context;
-import android.database.Cursor;
-import android.database.sqlite.SQLiteDatabase;
-import android.database.sqlite.SQLiteOpenHelper;
-import android.os.Build;
 
-import java.security.GeneralSecurityException;
-import java.security.MessageDigest;
-import java.security.SecureRandom;
-import java.util.Arrays;
-import java.util.Locale;
+import com.google.android.gms.tasks.Tasks;
+import com.google.firebase.auth.EmailAuthProvider;
+import com.google.firebase.auth.FirebaseAuth;
+import com.google.firebase.auth.FirebaseAuthInvalidCredentialsException;
+import com.google.firebase.auth.FirebaseAuthInvalidUserException;
+import com.google.firebase.auth.FirebaseAuthUserCollisionException;
+import com.google.firebase.auth.FirebaseUser;
+import com.google.firebase.auth.UserProfileChangeRequest;
 
-import javax.crypto.SecretKeyFactory;
-import javax.crypto.spec.PBEKeySpec;
+import java.util.concurrent.ExecutionException;
 
-/** Device-only accounts. An unlocked session lasts for the lifetime of the app process. */
-final class AccountStore extends SQLiteOpenHelper {
-    static final long NO_ACCOUNT = -1;
+final class AccountStore {
+    static final long NO_ACCOUNT = -1, SUCCESS = 1;
     private static AccountStore instance;
-    private final SecureRandom random = new SecureRandom();
-    private long signedInId = NO_ACCOUNT;
+    private final FirebaseAuth auth = FirebaseAuth.getInstance();
 
     static synchronized AccountStore get(Context context) {
-        if (instance == null) instance = new AccountStore(context.getApplicationContext());
+        if (instance == null) instance = new AccountStore();
         return instance;
     }
 
-    private AccountStore(Context context) {
-        super(context, "accounts.db", null, 1);
+    String session() {
+        FirebaseUser user = auth.getCurrentUser();
+        return user == null ? null : user.getUid();
     }
 
-    @Override public void onCreate(SQLiteDatabase db) {
-        db.execSQL("CREATE TABLE accounts (id INTEGER PRIMARY KEY AUTOINCREMENT, "
-                + "email TEXT NOT NULL UNIQUE, name TEXT NOT NULL, salt BLOB NOT NULL, "
-                + "verifier BLOB NOT NULL, algorithm TEXT NOT NULL, rounds INTEGER NOT NULL, income TEXT)");
-    }
+    void signOut() { auth.signOut(); }
 
-    @Override public void onUpgrade(SQLiteDatabase db, int oldVersion, int newVersion) {
-        throw new IllegalStateException("Missing migration to schema " + newVersion);
-    }
-
-    long session() { return signedInId; }
-    void openSession(long id) { signedInId = id; }
-    void signOut() { signedInId = NO_ACCOUNT; }
-
-    static String emailKey(String email) { return email.trim().toLowerCase(Locale.ROOT); }
-
-    long register(String email, String name, String password) throws GeneralSecurityException {
-        ContentValues values = credentials(password);
-        values.put("email", emailKey(email));
-        values.put("name", name.trim());
-        return getWritableDatabase().insertOrThrow("accounts", null, values);
-    }
-
-    long authenticate(String email, String password) throws GeneralSecurityException {
-        try (Cursor c = getReadableDatabase().rawQuery("SELECT id,salt,verifier,algorithm,rounds "
-                + "FROM accounts WHERE email=?", new String[]{emailKey(email)})) {
-            return c.moveToFirst() && matches(c, password) ? c.getLong(0) : NO_ACCOUNT;
-        }
-    }
-
-    private boolean verify(long id, String password) throws GeneralSecurityException {
-        try (Cursor c = getReadableDatabase().rawQuery("SELECT id,salt,verifier,algorithm,rounds "
-                + "FROM accounts WHERE id=?", key(id))) {
-            return c.moveToFirst() && matches(c, password);
-        }
-    }
-
-    private static boolean matches(Cursor c, String password) throws GeneralSecurityException {
-        byte[] actual = derive(password, c.getBlob(1), c.getString(3), c.getInt(4));
+    long register(String email, String name, String password) throws Exception {
+        FirebaseUser user;
         try {
-            return MessageDigest.isEqual(actual, c.getBlob(2));
-        } finally {
-            Arrays.fill(actual, (byte) 0);
+            user = Tasks.await(auth.createUserWithEmailAndPassword(email, password)).getUser();
+        } catch (ExecutionException e) {
+            if (e.getCause() instanceof FirebaseAuthUserCollisionException) return AccountWork.DUPLICATE;
+            throw e;
         }
+        Tasks.await(user.updateProfile(new UserProfileChangeRequest.Builder().setDisplayName(name).build()));
+        return SUCCESS;
     }
 
-    private ContentValues credentials(String password) throws GeneralSecurityException {
-        byte[] salt = new byte[16];
-        random.nextBytes(salt);
-        boolean modern = Build.VERSION.SDK_INT >= 26;
-        String algorithm = modern ? "PBKDF2WithHmacSHA256" : "PBKDF2WithHmacSHA1";
-        int rounds = modern ? 600_000 : 1_300_000;
-        ContentValues v = new ContentValues();
-        v.put("salt", salt);
-        v.put("algorithm", algorithm);
-        v.put("rounds", rounds);
-        v.put("verifier", derive(password, salt, algorithm, rounds));
-        return v;
-    }
-
-    private static byte[] derive(String password, byte[] salt, String algorithm, int rounds)
-            throws GeneralSecurityException {
-        char[] chars = password.toCharArray();
-        PBEKeySpec spec = new PBEKeySpec(chars, salt, rounds, 256);
-        Arrays.fill(chars, '\0');
+    long authenticate(String email, String password) throws Exception {
         try {
-            return SecretKeyFactory.getInstance(algorithm).generateSecret(spec).getEncoded();
-        } finally {
-            spec.clearPassword();
+            Tasks.await(auth.signInWithEmailAndPassword(email, password));
+            return SUCCESS;
+        } catch (ExecutionException e) {
+            if (invalidCredentials(e)) return NO_ACCOUNT;
+            throw e;
         }
     }
 
-    static final class Profile {
-        final String name, email, income;
-        Profile(Cursor c) {
-            name = c.getString(0);
-            email = c.getString(1);
-            income = c.getString(2);
-        }
+    private static boolean invalidCredentials(ExecutionException e) {
+        return e.getCause() instanceof FirebaseAuthInvalidCredentialsException
+                || e.getCause() instanceof FirebaseAuthInvalidUserException;
     }
 
-    Profile profile(long id) {
-        try (Cursor c = getReadableDatabase().rawQuery("SELECT name,email,income FROM accounts WHERE id=?", key(id))) {
-            return c.moveToFirst() ? new Profile(c) : null;
-        }
+    FirebaseUser user(String uid) {
+        FirebaseUser user = auth.getCurrentUser();
+        return user != null && user.getUid().equals(uid) ? user : null;
     }
 
-    private static String[] key(long id) { return new String[]{Long.toString(id)}; }
-
-    private boolean update(long id, String column, String value) {
-        ContentValues values = new ContentValues();
-        values.put(column, value);
-        return getWritableDatabase().update("accounts", values, "id=?", key(id)) == 1;
-    }
-
-    boolean rename(long id, String name) { return update(id, "name", name.trim()); }
-    boolean setIncome(long id, String income) { return update(id, "income", income); }
-
-    boolean changePassword(long id, String current, String replacement) throws GeneralSecurityException {
-        SQLiteDatabase db = getWritableDatabase();
-        db.beginTransaction();
+    boolean secureChange(String uid, String password, String replacement) throws Exception {
+        FirebaseUser user = user(uid);
+        if (user == null) return false;
         try {
-            if (!verify(id, current)) return false;
-            boolean saved = db.update("accounts", credentials(replacement), "id=?", key(id)) == 1;
-            db.setTransactionSuccessful();
-            return saved;
-        } finally {
-            db.endTransaction();
+            Tasks.await(user.reauthenticate(EmailAuthProvider.getCredential(user.getEmail(), password)));
+        } catch (ExecutionException e) {
+            if (invalidCredentials(e)) return false;
+            throw e;
         }
-    }
-
-    boolean delete(long id, String password) throws GeneralSecurityException {
-        SQLiteDatabase db = getWritableDatabase();
-        db.beginTransaction();
-        try {
-            if (!verify(id, password)) return false;
-            boolean deleted = db.delete("accounts", "id=?", key(id)) == 1;
-            db.setTransactionSuccessful();
-            return deleted;
-        } finally {
-            db.endTransaction();
+        if (replacement == null) {
+            new CloudAccount(uid).deleteAll();
+            Tasks.await(user.delete());
         }
+        else Tasks.await(user.updatePassword(replacement));
+        return true;
     }
 }

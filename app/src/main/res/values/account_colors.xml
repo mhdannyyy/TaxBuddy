@@ -12,5 +12,5 @@
     <color name="coin_canvas">#DCE8DC</color>
     <color name="coin_rim">#719781</color>
     <color name="coin_glint">#F5FCF2</color>
-    <color name="profile_error">#FFB4AB</color>
+    <color name="profile_error">#9F302C</color>
 </resources>
