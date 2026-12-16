@@ -9,6 +9,11 @@ import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.ImageView;
+import android.widget.Button;
+import android.widget.FrameLayout;
+import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.RippleDrawable;
+import android.content.res.ColorStateList;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
@@ -65,6 +70,7 @@ public class CalculateActivity extends CloudActivity {
         resultCard = findViewById(R.id.resultCard);
         resultContainer = findViewById(R.id.resultContainer);
 
+        setupStageControls();
         findViewById(R.id.btnCalculate).setOnClickListener(v -> calculate());
         findViewById(R.id.tvReset).setOnClickListener(v -> new AlertDialog.Builder(this)
                 .setTitle("Clear this draft?").setMessage("Saved History records will still be available.")
@@ -87,30 +93,163 @@ public class CalculateActivity extends CloudActivity {
         });
     }
 
+    private static final String[] HINTS = {
+            "Enter your employment income and select any other income you received in 2025.",
+            "Check your personal details and add any dependants.",
+            "Open a category to enter eligible expenses, donations and reliefs.",
+            "Add your rebates, tax credits and payments already made for 2025.",
+            "Tap a field to check or change it before calculating your estimate."
+    };
+    private static final int EMERALD = 0xff059669;
+
+    private void stylePill(TextView label) {
+        GradientDrawable pill = new GradientDrawable();
+        pill.setCornerRadius(dp(24));
+        pill.setColor(Shell.light(this) ? 0xffecfdf5 : 0xff064e3b);
+        label.setBackground(pill);
+        label.setTextColor(Shell.light(this) ? 0xff065f46 : 0xffa7f3d0);
+        label.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        label.setPadding(dp(9), dp(4), dp(9), dp(4));
+    }
+
+    private void styleAction(Button button, boolean primary) {
+        GradientDrawable shape = Shell.surface(this, R.color.tb_card, 32);
+        if (primary) shape.setColor(0xff047857);
+        else shape.setStroke(dp(1), color(R.color.tb_card_stroke));
+        button.setBackgroundTintList(null);
+        button.setBackground(new RippleDrawable(ColorStateList.valueOf(0x25059669), shape, null));
+        button.setTextColor(color(primary ? R.color.tb_on_action : R.color.tb_text_primary));
+        button.setTextSize(14);
+        button.setMinHeight(dp(48));
+        button.setPadding(dp(10), dp(10), dp(10), dp(10));
+        button.setElevation(0);
+        button.setStateListAnimator(null);
+    }
+
+    private void setupStageControls() {
+        stylePill(findViewById(R.id.calculatorYear));
+        stylePill(findViewById(R.id.stageStatus));
+        Button back = findViewById(R.id.stageBack);
+        Button next = findViewById(R.id.stageContinue);
+        styleAction(back, false);
+        styleAction(next, true);
+        styleAction(findViewById(R.id.btnCalculate), true);
+        android.graphics.drawable.Drawable arrow = ContextCompat.getDrawable(this, R.drawable.ic_account_back).mutate();
+        arrow.setTint(color(R.color.tb_on_action));
+        android.graphics.drawable.RotateDrawable forward = new android.graphics.drawable.RotateDrawable();
+        forward.setDrawable(arrow);
+        forward.setFromDegrees(0);
+        forward.setToDegrees(180);
+        forward.setLevel(10000);
+        next.setCompoundDrawablesRelativeWithIntrinsicBounds(null, null, forward, null);
+        next.setPaddingRelative(dp(26), dp(10), dp(14), dp(10));
+        back.setOnClickListener(v -> move(stage - 1));
+        next.setOnClickListener(v -> move(stage + 1));
+        findViewById(R.id.calculatorUp).setOnClickListener(v -> {
+            if (stage > 0) move(stage - 1);
+            else getOnBackPressedDispatcher().onBackPressed();
+        });
+
+        LinearLayout track = findViewById(R.id.stageTrack);
+        for (int i = 0; i < STAGES.length; i++) {
+            final int target = i;
+            FrameLayout hitArea = new FrameLayout(this);
+            hitArea.setFocusable(true);
+            hitArea.setBackgroundResource(android.R.drawable.list_selector_background);
+            hitArea.setContentDescription("Step " + (i + 1) + " of 5 · " + STAGES[i]);
+            hitArea.setOnClickListener(v -> {
+                if (target != stage) move(target);
+            });
+            View segment = new View(this);
+            FrameLayout.LayoutParams line = new FrameLayout.LayoutParams(MATCH, dp(6), Gravity.CENTER);
+            line.setMargins(dp(4), 0, dp(4), 0);
+            hitArea.addView(segment, line);
+            track.addView(hitArea, new LinearLayout.LayoutParams(0, MATCH, 1));
+        }
+    }
+
+    private void updateStageHeader() {
+        TextView title = findViewById(R.id.stageName);
+        TextView status = findViewById(R.id.stageStatus);
+        TextView count = findViewById(R.id.stageCount);
+        String counter = "Step " + (stage + 1) + " of 5";
+        title.setText(STAGES[stage]);
+        title.setContentDescription(counter + " · " + STAGES[stage]);
+        count.setText(counter);
+        count.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        status.setText(stage == 4 ? "REVIEW" : "IN PROGRESS");
+        LinearLayout track = findViewById(R.id.stageTrack);
+        title.setMaxWidth(Math.max(dp(80), Math.min(dp(840), getResources().getDisplayMetrics().widthPixels)
+                - dp(60) - (int) count.getPaint().measureText(counter)
+                - (int) status.getPaint().measureText(status.getText().toString()) - status.getPaddingStart() * 2));
+        ((TextView) findViewById(R.id.stageHint)).setText(HINTS[stage]);
+        int inactive = Shell.light(this) ? 0xffe2e8f0 : 0xff334155;
+        for (int i = 0; i < STAGES.length; i++) {
+            FrameLayout hitArea = (FrameLayout) track.getChildAt(i);
+            hitArea.setSelected(i == stage);
+            View segment = hitArea.getChildAt(0);
+            int targetColor = i <= stage ? EMERALD : inactive;
+            GradientDrawable line = new GradientDrawable();
+            line.setCornerRadius(dp(3));
+            if (segment.getBackground() instanceof GradientDrawable && Shell.motion(this)) {
+                GradientDrawable previous = (GradientDrawable) segment.getBackground();
+                int startColor = previous.getColor().getDefaultColor();
+                line.setColor(startColor);
+                android.animation.ValueAnimator fade = android.animation.ValueAnimator.ofArgb(startColor, targetColor);
+                fade.addUpdateListener(animation -> line.setColor((int) animation.getAnimatedValue()));
+                fade.setDuration(300).start();
+            } else {
+                line.setColor(targetColor);
+            }
+            segment.setBackground(line);
+        }
+        View back = findViewById(R.id.stageBack);
+        back.setEnabled(stage > 0);
+        back.setAlpha(stage == 0 ? 0.4f : 1f);
+        findViewById(R.id.stageContinue).setVisibility(stage < 4 ? View.VISIBLE : View.GONE);
+        findViewById(R.id.btnCalculate).setVisibility(stage == 4 ? View.VISIBLE : View.GONE);
+    }
+
+    private LinearLayout fieldCard() {
+        LinearLayout card = new LinearLayout(this);
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setBackgroundResource(R.drawable.bg_card);
+        LinearLayout.LayoutParams layout = new LinearLayout.LayoutParams(MATCH, WRAP);
+        layout.topMargin = dp(12);
+        sections.addView(card, layout);
+        return card;
+    }
+
     private void drawStage(){
-        sections.removeAllViews();summaryViews.clear();
-        TextView heading=new TextView(this);
-        heading.setText("Step "+(stage+1)+" of 5 · "+STAGES[stage]);heading.setTextSize(22);sections.addView(heading);
-        android.widget.ProgressBar progress=new android.widget.ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal);
-        progress.setMax(5);progress.setProgress(stage+1,Shell.motion(this));sections.addView(progress);
+        sections.removeAllViews();
+        summaryViews.clear();
+        updateStageHeader();
         java.util.List<TaxCatalog.Section> groups=TaxCatalog.sections();
         switch(stage){
             case 0:
-                addItemRow(sections,TaxCatalog.findItem("b1"));
+                addItemRow(fieldCard(), TaxCatalog.findItem("b1"));
+                LinearLayout sources = fieldCard();
                 for(String key:new String[]{"b2","b3","b4","b5"}){
                     TaxCatalog.Item item=TaxCatalog.findItem(key);
                     android.widget.CheckBox include=new android.widget.CheckBox(this);include.setText(item.title);
                     boolean on=cloud.group("draft").optBoolean("include_"+key,!TaxData.get(this,key).isEmpty());
-                    include.setChecked(on);sections.addView(include);
-                    if(on)addItemRow(sections,item);
+                    include.setChecked(on);
+                    include.setTextColor(color(R.color.tb_text_primary));
+                    include.setButtonTintList(ColorStateList.valueOf(color(R.color.tb_green)));
+                    include.setMinHeight(dp(48));
+                    LinearLayout.LayoutParams choice = new LinearLayout.LayoutParams(MATCH, WRAP);
+                    choice.setMargins(dp(12), dp(2), dp(12), dp(2));
+                    sources.addView(include, choice);
+                    if(on)addItemRow(sources,item);
                     include.setOnClickListener(v->{include.setChecked(on);
                         saveCloud(()->new JSONObject().put("records/draft/include_"+key,!on),this::drawStage);
                     });
                 }
                 break;
             case 1:
+                LinearLayout personal = fieldCard();
                 for(TaxCatalog.Item item:groups.get(0).items)
-                    if(!item.id.equals("assessment")||"1".equals(TaxData.get(this,"marital")))addItemRow(sections,item);
+                    if(!item.id.equals("assessment")||"1".equals(TaxData.get(this,"marital")))addItemRow(personal,item);
                 break;
             case 2:
                 buildSection(groups.get(2));buildSection(groups.get(3));buildSection(groups.get(4));
@@ -120,33 +259,30 @@ public class CalculateActivity extends CloudActivity {
                 buildSection(new TaxCatalog.Section("Payments and rebates",true,groups.get(5).items.toArray(new TaxCatalog.Item[0])));
                 buildSection(groups.get(6));break;
             default:
-                sections.addView(Shell.action(this,"Edit income",()->move(0)));
+                Button editIncome = Shell.action(this, "Edit income", () -> move(0));
+                styleAction(editIncome, false);
+                LinearLayout review = fieldCard();
+                review.addView(editIncome);
                 for(TaxCatalog.Section group:groups)for(TaxCatalog.Item item:group.items){
                     if(item.id.equals("g16"))continue;
                     if(item.id.equals("assessment")&&!"1".equals(TaxData.get(this,"marital")))continue;
                     if(!cloud.group("draft").optBoolean("include_"+item.id,true))continue;
-                    if(!summary(item).equals("Not set"))addItemRow(sections,item);
+                    if(!summary(item).equals("Not set"))addItemRow(review,item);
                 }
         }
         refreshSummaries();
-        if(stage==0||stage==2||stage==3)sections.addView(Shell.action(this,"Help with this stage",()->startActivity(new Intent(this,GuideActivity.class))));
-        if(stage>0)sections.addView(Shell.action(this,"Back",()->move(stage-1)));
-        if(stage<4)sections.addView(Shell.action(this,"Continue",()->move(stage+1)));
-        findViewById(R.id.btnCalculate).setVisibility(stage==4?View.VISIBLE:View.GONE);
+        if (stage == 0 || stage == 2 || stage == 3) {
+            Button help = Shell.action(this, "Help with this stage",
+                    () -> startActivity(new Intent(this, GuideActivity.class)));
+            styleAction(help, false);
+            LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(MATCH, WRAP);
+            params.topMargin = dp(14);
+            sections.addView(help, params);
+        }
     }
 
-    // =====================================================================
-    //  SECTIONS AND ROWS
-    // =====================================================================
-
     private void buildSection(TaxCatalog.Section section) {
-        LinearLayout card = new LinearLayout(this);
-        card.setOrientation(LinearLayout.VERTICAL);
-        card.setBackgroundResource(R.drawable.bg_card);
-        LinearLayout.LayoutParams cardLp = new LinearLayout.LayoutParams(MATCH, WRAP);
-        cardLp.topMargin = dp(12);
-        sections.addView(card, cardLp);
-
+        LinearLayout card = fieldCard();
         LinearLayout header = new LinearLayout(this);
         header.setOrientation(LinearLayout.HORIZONTAL);
         header.setGravity(Gravity.CENTER_VERTICAL);
@@ -187,7 +323,7 @@ public class CalculateActivity extends CloudActivity {
         LinearLayout.LayoutParams dLp = new LinearLayout.LayoutParams(MATCH, dp(1));
         dLp.leftMargin = dp(16);
         dLp.rightMargin = dp(16);
-        body.addView(divider, dLp);
+        if (body.getChildCount() > 0) body.addView(divider, dLp);
 
         LinearLayout row = new LinearLayout(this);
         row.setOrientation(LinearLayout.HORIZONTAL);
