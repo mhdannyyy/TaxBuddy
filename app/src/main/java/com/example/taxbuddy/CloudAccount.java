@@ -239,6 +239,9 @@ final class CloudAccount {
             JSONArray list = new JSONArray(prefs.get(i).getString("list","[]"));
             for (int j = 0; j < list.length(); j++) {
                 JSONObject row = list.getJSONObject(j);
+                if (i == 2 && row.optJSONObject("reliefs") != null) {
+                    row.put("reliefs", TaxRecordStore.reliefRows(TaxRecordStore.readReliefs(row)));
+                }
                 String id = "r" + row.getLong("id");
                 boolean conflict = group.has(id);
                 JSONObject attachment = new JSONObject();

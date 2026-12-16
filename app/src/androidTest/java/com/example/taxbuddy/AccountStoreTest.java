@@ -62,6 +62,21 @@ public final class AccountStoreTest {
             JSONObject edited = first.load(c);
             assertFalse(edited.has("expenses"));
             assertEquals("Renamed", edited.getJSONObject("history").getJSONObject("r456").getString("label"));
+            // Several tax relief names contain slashes, which Firebase rejects in keys.
+            java.util.Map<String, BigDecimal> inputs = new java.util.HashMap<>();
+            inputs.put("b1", new BigDecimal("54500"));
+            for (String key : new String[]{"g2", "g18", "g19", "g21"}) {
+                inputs.put(key, new BigDecimal("100"));
+            }
+            TaxCalculator.Result result = TaxCalculator.calculate(inputs);
+            TaxRecord estimate = TaxRecord.fromResult(789, "YA 2025", "Test", 123, result);
+            JSONObject record = TaxRecordStore.save(estimate).getJSONObject("records/history/r789");
+            first.createRecord(789, record);
+            JSONObject restoredEstimate = second.readRecord(789);
+            assertEquals(result.b28.toPlainString(), restoredEstimate.getString("b28"));
+            assertEquals(result.reliefs, TaxRecordStore.readReliefs(restoredEstimate));
+            JSONObject oldRecord = new JSONObject().put("reliefs", new JSONObject().put("G1 Individual", "9000"));
+            assertEquals(new BigDecimal("9000"), TaxRecordStore.readReliefs(oldRecord).get("G1 Individual"));
             first.deleteAll();
             assertEquals(0, second.load(c).length());
         } finally {

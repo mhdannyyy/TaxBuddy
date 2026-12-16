@@ -2,6 +2,7 @@ package com.example.taxbuddy;
 
 import android.content.Context;
 
+import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
 
@@ -33,15 +34,7 @@ public class TaxRecordStore {
             java.util.Iterator<String> keys = rows.keys();
             while (keys.hasNext()) {
                 JSONObject o = rows.getJSONObject(keys.next());
-                Map<String, BigDecimal> reliefs = new LinkedHashMap<>();
-                JSONObject relObj = o.optJSONObject("reliefs");
-                if (relObj != null) {
-                    Iterator<String> fields = relObj.keys();
-                    while (fields.hasNext()) {
-                        String k = fields.next();
-                        reliefs.put(k, dec(relObj, k));
-                    }
-                }
+                Map<String, BigDecimal> reliefs = readReliefs(o);
                 out.add(new TaxRecord(
                         o.getLong("id"),
                         o.optString("year", "YA 2025"),
@@ -57,6 +50,37 @@ public class TaxRecordStore {
             // ignore damaged data
         }
         return out;
+    }
+
+    static Map<String, BigDecimal> readReliefs(JSONObject record) throws JSONException {
+        Map<String, BigDecimal> amounts = new LinkedHashMap<>();
+        JSONArray rows = record.optJSONArray("reliefs");
+        if (rows != null) {
+            for (int i = 0; i < rows.length(); i++) {
+                JSONObject row = rows.getJSONObject(i);
+                amounts.put(row.getString("label"), dec(row, "amount"));
+            }
+        } else {
+            JSONObject legacy = record.optJSONObject("reliefs");
+            if (legacy != null) {
+                Iterator<String> labels = legacy.keys();
+                while (labels.hasNext()) {
+                    String label = labels.next();
+                    amounts.put(label, dec(legacy, label));
+                }
+            }
+        }
+        return amounts;
+    }
+
+    // Display labels can contain Firebase path separators. Store them as values.
+    static JSONArray reliefRows(Map<String, BigDecimal> amounts) throws JSONException {
+        JSONArray rows = new JSONArray();
+        for (Map.Entry<String, BigDecimal> entry : amounts.entrySet()) {
+            rows.put(new JSONObject().put("label", entry.getKey())
+                    .put("amount", entry.getValue().toPlainString()));
+        }
+        return rows;
     }
 
     private static JSONObject encode(TaxRecord r) throws JSONException {
@@ -80,11 +104,7 @@ public class TaxRecordStore {
         o.put("b27", r.b27.toPlainString());
         o.put("b28", r.b28.toPlainString());
 
-        JSONObject relObj = new JSONObject();
-        for (Map.Entry<String, BigDecimal> e : r.reliefs.entrySet()) {
-            relObj.put(e.getKey(), e.getValue().toPlainString());
-        }
-        o.put("reliefs", relObj);
+        o.put("reliefs", reliefRows(r.reliefs));
         return o;
     }
 
